@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Renders the Minsk weather and traffic screens and pushes them to the Tidbyt.
+# Renders the Minsk weather, traffic and store tablets screens and pushes them to the Tidbyt.
 # Weather comes from Yandex at most once an hour (free key: 30 requests a day).
-# Needs TIDBYT_DEVICE_ID, TIDBYT_API_TOKEN, YANDEX_WEATHER_KEY (from ../.env locally, from secrets on GitHub).
+# Needs TIDBYT_DEVICE_ID, TIDBYT_API_TOKEN, YANDEX_WEATHER_KEY, STATUS_URL, STATUS_READ_KEY (from ../.env locally, from secrets on GitHub).
 # FETCH_WEATHER=true|false forces the weather request on or off; without it the cache age decides.
 # Usage: update.sh [--no-push]
 set -u
@@ -52,8 +52,11 @@ OUT="$DIR/minsk.webp"
 "$PIXLET" render "$DIR/minsk.star" ${ARGS[@]+"${ARGS[@]}"} -o "$OUT" || exit 1
 TRAFFIC_OUT="$DIR/traffic.webp"
 "$PIXLET" render "$ROOT/traffic/traffic.star" -o "$TRAFFIC_OUT" || exit 1
+TABLETS_OUT="$DIR/tablets.webp"
+"$PIXLET" render "$ROOT/tablets/tablets.star" url="${STATUS_URL:-}" key="${STATUS_READ_KEY:-}" -o "$TABLETS_OUT" || exit 1
 
 if [[ "${1:-}" != "--no-push" ]]; then
   "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id minsk --background "$TIDBYT_DEVICE_ID" "$OUT" || exit 1
-  "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id minsktraffic --background "$TIDBYT_DEVICE_ID" "$TRAFFIC_OUT"
+  "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id minsktraffic --background "$TIDBYT_DEVICE_ID" "$TRAFFIC_OUT" || exit 1
+  "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id grandfartablets --background "$TIDBYT_DEVICE_ID" "$TABLETS_OUT"
 fi

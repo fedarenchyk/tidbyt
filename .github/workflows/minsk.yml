@@ -43,6 +43,8 @@ jobs:
           TIDBYT_DEVICE_ID: ${{ secrets.TIDBYT_DEVICE_ID }}
           TIDBYT_API_TOKEN: ${{ secrets.TIDBYT_API_TOKEN }}
           YANDEX_WEATHER_KEY: ${{ secrets.YANDEX_WEATHER_KEY }}
+          STATUS_URL: ${{ secrets.STATUS_URL }}
+          STATUS_READ_KEY: ${{ secrets.STATUS_READ_KEY }}
 
   keepalive:
     if: github.event.schedule == '17 3 1 * *'
