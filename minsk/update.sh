@@ -47,6 +47,7 @@ if "temp" in f and time.time() - d.get("now", 0) < 3 * 3600:
 ' "$CACHE" 2>/dev/null)
 fi
 
+echo "weather: ${ARGS[*]:-none}"
 OUT="$DIR/minsk.webp"
 "$PIXLET" render "$DIR/minsk.star" ${ARGS[@]+"${ARGS[@]}"} -o "$OUT" || exit 1
 
