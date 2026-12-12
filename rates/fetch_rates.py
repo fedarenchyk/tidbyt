@@ -2,6 +2,7 @@
 
 Tries the National Bank (api.nbrb.by) first; it is often unreachable from outside Belarus,
 so falls back to the daily market rates from the fawazahmed0 currency API.
+The change is against the previous different rate (NBRB does not change rates on weekends).
 Usage: python3 fetch_rates.py   -> lines like "usd=3.0295", "usd_d=-0.0040", "src=nbrb"
 """
 import datetime as dt
@@ -18,8 +19,12 @@ def get(url, timeout=10):
 def nbrb():
     today = {r["Cur_Abbreviation"]: r for r in get("https://api.nbrb.by/exrates/rates?periodicity=0")}
     day = dt.date.fromisoformat(today["USD"]["Date"][:10])
-    prev_day = day - dt.timedelta(days=1)
-    prev = {r["Cur_Abbreviation"]: r for r in get("https://api.nbrb.by/exrates/rates?periodicity=0&ondate=%s" % prev_day)}
+    # weekend and Monday rates repeat Friday's: compare with the last day the rates were different
+    prev = today
+    for back in range(1, 6):
+        prev = {r["Cur_Abbreviation"]: r for r in get("https://api.nbrb.by/exrates/rates?periodicity=0&ondate=%s" % (day - dt.timedelta(days=back)))}
+        if any(prev[c]["Cur_OfficialRate"] != today[c]["Cur_OfficialRate"] for c in CURS):
+            break
     out = {}
     for c in CURS:
         now = today[c]["Cur_OfficialRate"] / today[c]["Cur_Scale"]
