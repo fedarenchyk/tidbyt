@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Renders the Minsk screen and pushes it to the Tidbyt.
+# Renders the Minsk weather and traffic screens and pushes them to the Tidbyt.
 # Weather comes from Yandex at most once an hour (free key: 30 requests a day).
 # Needs TIDBYT_DEVICE_ID, TIDBYT_API_TOKEN, YANDEX_WEATHER_KEY (from ../.env locally, from secrets on GitHub).
 # FETCH_WEATHER=true|false forces the weather request on or off; without it the cache age decides.
@@ -50,7 +50,10 @@ fi
 echo "weather: ${ARGS[*]:-none}"
 OUT="$DIR/minsk.webp"
 "$PIXLET" render "$DIR/minsk.star" ${ARGS[@]+"${ARGS[@]}"} -o "$OUT" || exit 1
+TRAFFIC_OUT="$DIR/traffic.webp"
+"$PIXLET" render "$ROOT/traffic/traffic.star" -o "$TRAFFIC_OUT" || exit 1
 
 if [[ "${1:-}" != "--no-push" ]]; then
-  "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id minsk --background "$TIDBYT_DEVICE_ID" "$OUT"
+  "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id minsk --background "$TIDBYT_DEVICE_ID" "$OUT" || exit 1
+  "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id minsktraffic --background "$TIDBYT_DEVICE_ID" "$TRAFFIC_OUT"
 fi
