@@ -204,9 +204,12 @@ def main(config):
                 render.Padding(pad = (1, 0, 2, 0), child = pixel_icon(night_icon(w["icon"]) if is_night else w["icon"])),
                 render.Text(w["temp"] + "°", font = "6x13"),
                 render.Padding(
-                    pad = (3, 2, 0, 0),
-                    child = render.Text(("ощ " + w["feels"] + "°") if w["feels"] != None else "", font = "tb-8", color = "#889"),
-                ),
+                    pad = (3, 0, 0, 0),
+                    child = render.Stack(children = [
+                        render.Padding(pad = (0, -2, 0, 0), child = render.Text("как", font = "tb-8", color = "#667")),
+                        render.Padding(pad = (0, 6, 0, 0), child = render.Text(w["feels"] + "°", font = "tb-8", color = "#99a")),
+                    ]),
+                ) if w["feels"] != None else render.Box(width = 1),
             ],
         )
         cond_row = render.Marquee(
