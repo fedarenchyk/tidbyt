@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Renders the Minsk weather, traffic, store tablets and ELAND logo screens and pushes them to the Tidbyt.
+# Renders the Minsk weather, traffic, store tablets, ELAND logo and exchange rate screens and pushes them to the Tidbyt.
 # Weather comes from Yandex at most once an hour (free key: 30 requests a day).
 # Needs TIDBYT_DEVICE_ID, TIDBYT_API_TOKEN, YANDEX_WEATHER_KEY, STATUS_URL, STATUS_READ_KEY (from ../.env locally, from secrets on GitHub).
 # FETCH_WEATHER=true|false forces the weather request on or off; without it the cache age decides.
@@ -56,10 +56,18 @@ TABLETS_OUT="$DIR/tablets.webp"
 "$PIXLET" render "$ROOT/tablets/tablets.star" url="${STATUS_URL:-}" key="${STATUS_READ_KEY:-}" -o "$TABLETS_OUT" || exit 1
 ELAND_OUT="$DIR/eland.webp"
 "$PIXLET" render "$ROOT/eland/eland.star" -o "$ELAND_OUT" || exit 1
+RATES=()
+while IFS= read -r line; do
+  if [[ "$line" == \#* ]]; then echo "rates: $line"; else RATES+=("$line"); fi
+done < <(python3 -I "$ROOT/rates/fetch_rates.py" 2>&1)
+echo "rates: ${RATES[*]:-none}"
+RATES_OUT="$DIR/rates.webp"
+"$PIXLET" render "$ROOT/rates/rates.star" ${RATES[@]+"${RATES[@]}"} -o "$RATES_OUT" || exit 1
 
 if [[ "${1:-}" != "--no-push" ]]; then
   "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id minsk --background "$TIDBYT_DEVICE_ID" "$OUT" || exit 1
   "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id minsktraffic --background "$TIDBYT_DEVICE_ID" "$TRAFFIC_OUT" || exit 1
   "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id grandfartablets --background "$TIDBYT_DEVICE_ID" "$TABLETS_OUT" || exit 1
-  "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id eland --background "$TIDBYT_DEVICE_ID" "$ELAND_OUT"
+  "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id eland --background "$TIDBYT_DEVICE_ID" "$ELAND_OUT" || exit 1
+  "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id rates --background "$TIDBYT_DEVICE_ID" "$RATES_OUT"
 fi
