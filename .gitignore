@@ -1,0 +1,5 @@
+.env
+*.webp
+*.gif
+*.png
+minsk/weather.json*

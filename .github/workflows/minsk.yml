@@ -1,0 +1,58 @@
+name: Minsk screen
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # screen update
+    - cron: "17 3 1 * *"     # monthly keepalive, so GitHub does not pause the schedule
+  workflow_dispatch:
+
+concurrency:
+  group: minsk
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.event.schedule != '17 3 1 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Pixlet
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -sSL https://github.com/tidbyt/pixlet/releases/download/v0.34.0/pixlet_0.34.0_linux_amd64.tar.gz | tar xz -C "$HOME/bin" pixlet
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Weather cache key (one per hour)
+        id: hour
+        run: echo "key=weather-$(date -u +%Y%m%d%H)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore weather
+        id: weather
+        uses: actions/cache@v4
+        with:
+          path: minsk/weather.json
+          key: ${{ steps.hour.outputs.key }}
+          restore-keys: weather-
+
+      - name: Render and push
+        run: minsk/update.sh
+        env:
+          FETCH_WEATHER: ${{ steps.weather.outputs.cache-hit != 'true' }}
+          TIDBYT_DEVICE_ID: ${{ secrets.TIDBYT_DEVICE_ID }}
+          TIDBYT_API_TOKEN: ${{ secrets.TIDBYT_API_TOKEN }}
+          YANDEX_WEATHER_KEY: ${{ secrets.YANDEX_WEATHER_KEY }}
+
+  keepalive:
+    if: github.event.schedule == '17 3 1 * *'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --allow-empty -m "keepalive"
+          git push

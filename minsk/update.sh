@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Renders the Minsk screen and pushes it to the Tidbyt.
+# Weather comes from Yandex at most once an hour (free key: 30 requests a day).
+# Needs TIDBYT_DEVICE_ID, TIDBYT_API_TOKEN, YANDEX_WEATHER_KEY (from ../.env locally, from secrets on GitHub).
+# FETCH_WEATHER=true|false forces the weather request on or off; without it the cache age decides.
+# Usage: update.sh [--no-push]
+set -u
+DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(dirname "$DIR")"
+if [[ -f "$ROOT/.env" ]]; then set -a; . "$ROOT/.env"; set +a; fi
+PIXLET="$(command -v pixlet || echo /opt/homebrew/bin/pixlet)"
+
+CACHE="${WEATHER_CACHE:-$DIR/weather.json}"
+
+fetch="${FETCH_WEATHER:-}"
+if [[ -z "$fetch" ]]; then
+  if [[ -n "$(find "$CACHE" -mmin -60 2>/dev/null)" ]]; then fetch=false; else fetch=true; fi
+fi
+
+if [[ "$fetch" == true ]]; then
+  TMP="$CACHE.tmp"
+  CODE=$(curl -s -m 20 -o "$TMP" -w '%{http_code}' \
+    -H "X-Yandex-Weather-Key: $YANDEX_WEATHER_KEY" \
+    "https://api.weather.yandex.ru/v2/forecast?lat=53.902735&lon=27.555691&limit=1&hours=false")
+  if [[ "$CODE" == 200 ]]; then
+    mv "$TMP" "$CACHE"
+  else
+    echo "weather request failed: HTTP $CODE $(head -c 200 "$TMP" 2>/dev/null)" >&2
+    rm -f "$TMP"
+    # keep the old data, retry in about 10 minutes rather than on every run
+    [[ -f "$CACHE" ]] && python3 -I -c 'import os,sys,time; t=time.time()-3000; os.utime(sys.argv[1],(t,t))' "$CACHE"
+  fi
+fi
+
+ARGS=()
+if [[ -s "$CACHE" ]]; then
+  while IFS= read -r line; do ARGS+=("$line"); done < <(python3 -I -c '
+import json, sys, time
+d = json.load(open(sys.argv[1]))
+f = d.get("fact") or {}
+# data older than 3 hours is not shown
+if "temp" in f and time.time() - d.get("now", 0) < 3 * 3600:
+    print("temp=%d" % f["temp"])
+    if "feels_like" in f:
+        print("feels=%d" % f["feels_like"])
+    print("cond=%s" % f.get("condition", ""))
+' "$CACHE" 2>/dev/null)
+fi
+
+OUT="$DIR/minsk.webp"
+"$PIXLET" render "$DIR/minsk.star" ${ARGS[@]+"${ARGS[@]}"} -o "$OUT" || exit 1
+
+if [[ "${1:-}" != "--no-push" ]]; then
+  "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id minsk --background "$TIDBYT_DEVICE_ID" "$OUT"
+fi
