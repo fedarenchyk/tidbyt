@@ -59,8 +59,8 @@ ELAND_OUT="$DIR/eland.webp"
 RATES=()
 while IFS= read -r line; do
   if [[ "$line" == \#* ]]; then echo "rates: $line"; else RATES+=("$line"); fi
-done < <(python3 -I "$ROOT/rates/fetch_rates.py" 2>&1)
-echo "rates: ${RATES[*]:-none}"
+done < <(python3 -I "$ROOT/rates/fetch_rates.py" "$ROOT/rates/cache.json" 2>&1)
+echo "rates: ${RATES[*]:0:6}"
 RATES_OUT="$DIR/rates.webp"
 "$PIXLET" render "$ROOT/rates/rates.star" ${RATES[@]+"${RATES[@]}"} -o "$RATES_OUT" || exit 1
 

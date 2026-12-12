@@ -32,7 +32,9 @@ jobs:
         id: weather
         uses: actions/cache@v4
         with:
-          path: minsk/weather.json
+          path: |
+            minsk/weather.json
+            rates/cache.json
           key: ${{ steps.hour.outputs.key }}
           restore-keys: weather-
 
