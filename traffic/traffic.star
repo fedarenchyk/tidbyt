@@ -117,12 +117,25 @@ def header(lvl, hint):
 ROAD_Y = 14
 LOOP = 72
 
+# Each lane has 6 slots of 12px (a car is 9px), 6 cars fill a lane bumper to bumper.
+# Cars per lane for each level: only 9 and 10 fill the road completely.
+LANE_CARS = [(0, 0), (1, 1), (2, 1), (2, 2), (3, 2), (3, 3), (4, 3), (4, 4), (5, 5), (6, 6), (6, 6)]
+SLOTS = 6
+SLOT = LOOP // SLOTS
+
+# frames per pixel of movement: the higher the level, the slower the cars
+def hold_for(lvl):
+    if lvl <= 6:
+        return 1
+    if lvl <= 8:
+        return 2
+    return 3 if lvl == 9 else 5
+
 # two lanes; more cars and slower traffic as the level grows
 def road_frames(lvl):
-    per_lane = 0 if lvl == 0 else max(1, (lvl * 7 + 5) // 10)
-    lanes = [per_lane, per_lane]
+    lanes = LANE_CARS[min(max(lvl, 0), 10)]
     speed = 2 if lvl <= 3 else 1
-    hold = 1 if lvl <= 6 else 2
+    hold = hold_for(lvl)
     frames = []
     steps = LOOP // speed
     for step in range(steps):
@@ -137,13 +150,13 @@ def road_frames(lvl):
         for lane, count in enumerate(lanes):
             if count == 0:
                 continue
-            gap = LOOP // count
             for k in range(count):
+                slot = k * SLOTS // count
                 if lane == 0:
-                    x = (k * gap + 24 + step * speed) % LOOP - 9
+                    x = (slot * SLOT + 24 + step * speed) % LOOP - 9
                     y = 2
                 else:
-                    x = LOOP - 9 - ((k * gap + gap // 2 + step * speed) % LOOP)
+                    x = LOOP - 9 - ((slot * SLOT + SLOT // 2 + step * speed) % LOOP)
                     y = 11
                 ci = (k * 3 + lane * 2) % len(CAR_COLORS)
                 body, dark = CAR_COLORS[ci]
