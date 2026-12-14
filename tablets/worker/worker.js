@@ -4,7 +4,7 @@
 // The Worker keeps only SHA-256 hashes of the keys (vars WRITE_KEY_SHA256, READ_KEY_SHA256).
 //
 // It also keeps the BMW 840i status for the Tidbyt (BMW CarData API, 50 calls a day):
-// cron, hourly   refresh the BMW token, read the car, store it in KV car:data
+// cron "7 3-21 * * *" (hourly, Minsk 06:07-00:07, none at night)   refresh the BMW token, read the car, store it in KV car:data
 // GET  /car            Authorization: Bearer <read key>  -> {data: {fuel, liters, range, odo, lock, at}, fetched, error}
 // POST /car/bootstrap  Authorization: Bearer <write key> {refresh_token}  -> first sign-in, then one read
 
