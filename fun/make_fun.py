@@ -948,7 +948,106 @@ def pump():
 
 # ---------------------------------------------------------------- ELAND truck
 
-SHOPS = [("MILE", (40, 150, 90)), ("ОМА", (226, 60, 50)), ("БИЛД", (40, 110, 220)), ("KSK", (240, 170, 30))]
+# mini ELAND logo for the truck: open gear, then the word, grey on top and orange below, slanted
+MINI_GEAR = [
+    "..##..",
+    ".####.",
+    "##..#.",
+    "#.....",
+    "#.....",
+    "##..#.",
+    ".####.",
+    "..##..",
+]
+MINI_WORD = {
+    "E": ["####", "#...", "###.", "#...", "#...", "####"],
+    "L": ["#...", "#...", "#...", "#...", "#...", "####"],
+    "A": [".##.", "#..#", "#..#", "####", "#..#", "#..#"],
+    "N": ["#..#", "##.#", "##.#", "#.##", "#.##", "#..#"],
+    "D": ["###.", "#..#", "#..#", "#..#", "#..#", "###."],
+}
+
+
+def eland_logo(c, x0, y0, f=0):
+    for j, row in enumerate(MINI_GEAR):
+        col = mix((255, 180, 60), (226, 70, 26), j / 7.0)
+        for i, ch in enumerate(row):
+            if ch == "#":
+                c.set(x0 + i, y0 + j, col)
+    x = x0 + 6
+    for ch in "ELAND":
+        for j, row in enumerate(MINI_WORD[ch]):
+            shift = 1 if j < 3 else 0                     # grey half leans right, like the logo
+            col = mix((118, 124, 132), (70, 75, 82), j / 2.0) if j < 3 else mix((255, 173, 61), (228, 74, 26), (j - 3) / 2.0)
+            for i, bit in enumerate(row):
+                if bit == "#":
+                    c.set(x + i + shift, y0 + 1 + j, col)
+        x += 5
+
+
+# store signs, 28x10, in the colours and shapes of the real logos
+SIGN_W, SIGN_H = 28, 10
+SIGNS = {
+    "mile": ((236, 110, 0), None, [
+        "...........##.#####",
+        "...........##.##...",
+        ".#####..##.##.##...",
+        "#######.##.##.####.",
+        "##.#.##.##.##.##...",
+        "##.#.##.##.##.##...",
+        "##.#.##.##.##.##...",
+        "##.#.##.##.##.#####",
+    ]),
+    "oma": ((0, 94, 173), None, [
+        "..####......##..#....#...",
+        ".######....###.##...###..",
+        "######....###.###...###..",
+        "######...###.####..##.##.",
+        "#####...###.#####..##.##.",
+        ".####..###.######.#######",
+        "..##..###.#######.##...##",
+    ]),
+    "bild": ((226, 4, 13), (120, 0, 6), [
+        "...#.....................",
+        "..#.#....................",
+        ".#...#..###.#..#..##..##.",
+        "#.###.#.#...#..#.#.#.#.#.",
+        ".#...#..###.#.##.#.#.#.#.",
+        ".#.#.#..#.#.##.#.#.#.####",
+        ".#.#.#..###.#..#.#.#.#..#",
+    ]),
+    "ksk": ((255, 100, 18), None, [
+        ".......#####........",
+        "##..##.##..##.##..##",
+        "##.##..##.....##.##.",
+        "####...######.####..",
+        "####.......##.####..",
+        "##.##..##..##.##.##.",
+        "##..##.######.##..##",
+    ]),
+}
+SHOPS = ["mile", "oma", "bild", "ksk"]
+
+
+def sign(c, key, x0, y0):
+    bg, shadow, rows = SIGNS[key]
+    for y in range(SIGN_H):
+        for x in range(SIGN_W):
+            col = bg
+            if key == "ksk":                              # the KSK logo is a gradient
+                col = mix((255, 140, 40), (255, 50, 8), (x + y) / float(SIGN_W + SIGN_H))
+            c.set(x0 + x, y0 + y, col)
+    ox = x0 + (SIGN_W - len(rows[0])) // 2
+    oy = y0 + (SIGN_H - len(rows)) // 2
+    if shadow:
+        for j, row in enumerate(rows):
+            for i, ch in enumerate(row):
+                if ch == "#":
+                    c.set(ox + i + 1, oy + j + 1, shadow)
+    for j, row in enumerate(rows):
+        for i, ch in enumerate(row):
+            if ch == "#":
+                c.set(ox + i, oy + j, (255, 255, 255))
 
 
 def truck():
@@ -968,15 +1067,12 @@ def truck():
         for x, y, p in stars:
             c.blend(x, y, (240, 235, 255), 0.2 + 0.5 * (0.5 + 0.5 * math.sin(TAU * (ph * 2 + p))))
         scroll = f * span / float(T)
-        for i, (name, col) in enumerate(SHOPS):           # shops go by
+        for i, key in enumerate(SHOPS):                   # shops go by
             x0 = round((i * STEP - scroll) % span) - 30
-            for y in range(1, ROAD):
+            for y in range(0, ROAD):
                 for x in range(x0, x0 + 28):
                     c.set(x, y, (44, 38, 72))
-            for y in range(1, 9):                         # sign board
-                for x in range(x0, x0 + 28):
-                    c.set(x, y, col)
-            text(c, x0 + 14 - text_width(name) // 2, 2, name, (255, 255, 255))
+            sign(c, key, x0, 0)
             for wx in (x0 + 3, x0 + 12, x0 + 21):         # windows
                 for y in (11, 12, 13, 17, 18, 19):
                     for x in (wx, wx + 1, wx + 2, wx + 3):
@@ -990,30 +1086,32 @@ def truck():
                 c.set(x, 30, (220, 220, 190))
         # truck
         bob = 1 if (f // 8) % 3 == 0 else 0
-        tx, ty = 8, 11 - bob
-        for y in range(ty, ty + 12):                      # box
-            for x in range(tx, tx + 27):
-                c.set(x, y, (236, 238, 244) if y > ty else (255, 255, 255))
-            c.set(tx + 26, y, (190, 194, 206))
-        text(c, tx + 3, ty + 3, "ELAND", eland_color)
-        for x in range(tx + 3, tx + 24):
-            c.set(x, ty + 9, (255, 150, 40))
+        tx, ty = 5, 11 - bob
+        BW = 33                                           # box width
+        for y in range(ty, ty + 12):                      # white box
+            for x in range(tx, tx + BW):
+                c.set(x, y, (238, 240, 245))
+            c.set(tx + BW - 1, y, (190, 194, 206))
+        for x in range(tx, tx + BW):
+            c.set(x, ty, (255, 255, 255)); c.set(x, ty + 11, (190, 194, 206))
+        eland_logo(c, tx + 1, ty + 2, f)
+        cab = tx + BW + 1
         for y in range(ty + 4, ty + 12):                  # cab
-            for x in range(tx + 28, tx + 37):
+            for x in range(cab, cab + 9):
                 c.set(x, y, (255, 140, 30))
-        for x in range(tx + 28, tx + 35):
+        for x in range(cab, cab + 7):
             c.set(x, ty + 3, (255, 140, 30))
         for y in (ty + 4, ty + 5, ty + 6):
-            for x in range(tx + 31, tx + 36):
+            for x in range(cab + 3, cab + 8):
                 c.set(x, y, (150, 220, 250))
-        c.set(tx + 36, ty + 9, (255, 246, 190)); c.set(tx + 36, ty + 10, (255, 246, 190))
-        for x in range(tx, tx + 37):                      # chassis
+        c.set(cab + 8, ty + 9, (255, 246, 190)); c.set(cab + 8, ty + 10, (255, 246, 190))
+        for x in range(tx, cab + 9):                      # chassis
             c.set(x, ty + 12, (40, 40, 52))
         for i in range(1, 14):                            # headlight beam
             for dy in (0, 1, 2):
-                c.glow(tx + 36 + i, ty + 9 + dy, (255, 240, 170), 0.35 * (1 - i / 14.0))
+                c.glow(cab + 8 + i, ty + 9 + dy, (255, 240, 170), 0.35 * (1 - i / 14.0))
         wheel = WHEEL[(f // 2) % 2]
-        for wx in (tx + 3, tx + 9, tx + 30):
+        for wx in (tx + 3, tx + 9, cab + 2):
             c.sprite(wheel, {"K": (8, 8, 12), "S": (170, 176, 190)}, wx, ty + 11 + bob)
         for k in range(3):                                # exhaust
             life = (ph * 4 + k / 3.0) % 1.0
