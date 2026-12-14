@@ -2,6 +2,11 @@
 // POST /ping   Authorization: Bearer <write key>  {store, name, event: wake|sleep|start, at: epoch ms, hours}
 // GET  /status Authorization: Bearer <read key>   -> {now, stores: [{id, name, status: ok|warn|bad|unknown, missed, last}]}
 // The Worker keeps only SHA-256 hashes of the keys (vars WRITE_KEY_SHA256, READ_KEY_SHA256).
+//
+// It also keeps the BMW 840i status for the Tidbyt (BMW CarData API, 50 calls a day):
+// cron, hourly   refresh the BMW token, read the car, store it in KV car:data
+// GET  /car            Authorization: Bearer <read key>  -> {data: {fuel, liters, range, odo, lock, at}, fetched, error}
+// POST /car/bootstrap  Authorization: Bearer <write key> {refresh_token}  -> first sign-in, then one read
 
 const EVENTS = ['wake', 'sleep', 'start'];
 const MINSK_OFFSET_MS = 3 * 3600_000; // Belarus is UTC+3 all year
@@ -44,9 +49,78 @@ export default {
       }
       return Response.json({ now, stores });
     }
+    if (req.method === 'GET' && url.pathname === '/car') {
+      if (!(await keyMatches(token, env.READ_KEY_SHA256))) return text('forbidden', 403);
+      const [data, meta] = await Promise.all([env.STATUS.get('car:data', 'json'), env.STATUS.get('car:meta', 'json')]);
+      return Response.json({ data, ...(meta || {}) });
+    }
+    if (req.method === 'POST' && url.pathname === '/car/bootstrap') {
+      if (!(await keyMatches(token, env.WRITE_KEY_SHA256))) return text('forbidden', 403);
+      const body = await req.json().catch(() => ({}));
+      if (typeof body.refresh_token !== 'string' || body.refresh_token.length < 10) return text('bad token', 400);
+      await env.STATUS.put('car:tokens', JSON.stringify({ refresh_token: body.refresh_token, access_token: null, expires: 0 }));
+      const result = await updateCar(env);
+      return Response.json(result);
+    }
     return text('not found', 404);
   },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(updateCar(env));
+  },
 };
+
+const BMW_CLIENT_ID = 'e678d701-52fb-47f1-bc1f-4d7568cf084a';
+const BMW_VIN = 'WBAGV41070CJ81647';
+const BMW_CONTAINER = 'Z00F093U051LN';
+
+async function bmwToken(env) {
+  const tok = await env.STATUS.get('car:tokens', 'json');
+  if (!tok) throw new Error('no BMW sign-in yet');
+  if (tok.access_token && tok.expires > Date.now() + 60_000) return tok.access_token;
+  const res = await fetch('https://customer.bmwgroup.com/gcdm/oauth/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tok.refresh_token, client_id: BMW_CLIENT_ID }),
+  });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok || !d.access_token) throw new Error(`token refresh failed: ${res.status} ${d.error || ''} ${d.error_description || ''}`.trim());
+  await env.STATUS.put('car:tokens', JSON.stringify({
+    refresh_token: d.refresh_token || tok.refresh_token,
+    access_token: d.access_token,
+    expires: Date.now() + (d.expires_in || 3600) * 1000,
+  }));
+  return d.access_token;
+}
+
+async function updateCar(env) {
+  const now = Date.now();
+  try {
+    const access = await bmwToken(env);
+    const res = await fetch(`https://api-cardata.bmwgroup.com/customers/vehicles/${BMW_VIN}/telematicData?containerId=${BMW_CONTAINER}`, {
+      headers: { Authorization: `Bearer ${access}`, 'x-version': 'v1', Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`CarData ${res.status} ${(await res.text()).slice(0, 200)}`);
+    const t = (await res.json()).telematicData || {};
+    const val = (k) => (t[k] ? t[k].value : null);
+    const num = (k) => (val(k) == null ? null : Number(val(k)));
+    const data = {
+      fuel: num('vehicle.drivetrain.fuelSystem.level'),
+      liters: num('vehicle.drivetrain.fuelSystem.remainingFuel'),
+      range: num('vehicle.drivetrain.lastRemainingRange'),
+      odo: num('vehicle.vehicle.travelledDistance'),
+      lock: val('vehicle.cabin.door.lock.status'),
+      at: (t['vehicle.vehicle.travelledDistance'] || t['vehicle.drivetrain.fuelSystem.level'] || {}).timestamp || null,
+    };
+    if (data.fuel != null) await env.STATUS.put('car:data', JSON.stringify(data));
+    await env.STATUS.put('car:meta', JSON.stringify({ fetched: now, error: null }));
+    return { ok: true, data };
+  } catch (e) {
+    const meta = (await env.STATUS.get('car:meta', 'json')) || {};
+    await env.STATUS.put('car:meta', JSON.stringify({ ...meta, error: String(e.message || e), failed: now }));
+    return { ok: false, error: String(e.message || e) };
+  }
+}
 
 async function keyMatches(token, expectedHex) {
   if (!token || !expectedHex) return false;
