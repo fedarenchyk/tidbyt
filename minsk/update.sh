@@ -64,7 +64,9 @@ echo "rates: ${RATES[*]:0:6}"
 RATES_OUT="$DIR/rates.webp"
 "$PIXLET" render "$ROOT/rates/rates.star" ${RATES[@]+"${RATES[@]}"} -o "$RATES_OUT" || exit 1
 # animations made by fun/make_fun.py: folder and file name, then the installation id
-FUN=(snow:snow desk:desk truck:elandtruck balcony_evening:balcony)
+FUN=(snow:snow truck:elandtruck balcony_evening:balcony)
+# installations taken off the device; delete once, then drop from this list
+RETIRED=(desk)
 for item in "${FUN[@]}"; do
   name="${item%%:*}"
   "$PIXLET" render "$ROOT/$name/$name.star" -o "$DIR/$name.webp" || exit 1
@@ -76,6 +78,10 @@ if [[ "${1:-}" != "--no-push" ]]; then
   "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id grandfartablets --background "$TIDBYT_DEVICE_ID" "$TABLETS_OUT" || exit 1
   "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id eland --background "$TIDBYT_DEVICE_ID" "$ELAND_OUT" || exit 1
   "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id rates --background "$TIDBYT_DEVICE_ID" "$RATES_OUT" || exit 1
+  for id in ${RETIRED[@]+"${RETIRED[@]}"}; do
+    "$PIXLET" list --api-token "$TIDBYT_API_TOKEN" "$TIDBYT_DEVICE_ID" 2>/dev/null | grep -qw "$id" \
+      && "$PIXLET" delete --api-token "$TIDBYT_API_TOKEN" "$TIDBYT_DEVICE_ID" "$id" && echo "deleted installation $id"
+  done
   for item in "${FUN[@]}"; do
     "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id "${item##*:}" --background "$TIDBYT_DEVICE_ID" "$DIR/${item%%:*}.webp" || exit 1
   done
