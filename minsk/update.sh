@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Renders the Minsk weather, traffic, store tablets, ELAND logo, exchange rate and winter night screens and pushes them to the Tidbyt.
+# Renders the Minsk weather, traffic, store tablets, ELAND logo, exchange rate and animation screens and pushes them to the Tidbyt.
 # Weather comes from Yandex at most once an hour (free key: 30 requests a day).
 # Needs TIDBYT_DEVICE_ID, TIDBYT_API_TOKEN, YANDEX_WEATHER_KEY, STATUS_URL, STATUS_READ_KEY (from ../.env locally, from secrets on GitHub).
 # FETCH_WEATHER=true|false forces the weather request on or off; without it the cache age decides.
@@ -63,8 +63,12 @@ done < <(python3 -I "$ROOT/rates/fetch_rates.py" "$ROOT/rates/cache.json" 2>&1)
 echo "rates: ${RATES[*]:0:6}"
 RATES_OUT="$DIR/rates.webp"
 "$PIXLET" render "$ROOT/rates/rates.star" ${RATES[@]+"${RATES[@]}"} -o "$RATES_OUT" || exit 1
-SNOW_OUT="$DIR/snow.webp"
-"$PIXLET" render "$ROOT/snow/snow.star" -o "$SNOW_OUT" || exit 1
+# animations made by fun/make_fun.py: folder and file name, then the installation id
+FUN=(snow:snow desk:desk truck:elandtruck)
+for item in "${FUN[@]}"; do
+  name="${item%%:*}"
+  "$PIXLET" render "$ROOT/$name/$name.star" -o "$DIR/$name.webp" || exit 1
+done
 
 if [[ "${1:-}" != "--no-push" ]]; then
   "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id minsk --background "$TIDBYT_DEVICE_ID" "$OUT" || exit 1
@@ -72,5 +76,7 @@ if [[ "${1:-}" != "--no-push" ]]; then
   "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id grandfartablets --background "$TIDBYT_DEVICE_ID" "$TABLETS_OUT" || exit 1
   "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id eland --background "$TIDBYT_DEVICE_ID" "$ELAND_OUT" || exit 1
   "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id rates --background "$TIDBYT_DEVICE_ID" "$RATES_OUT" || exit 1
-  "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id snow --background "$TIDBYT_DEVICE_ID" "$SNOW_OUT"
+  for item in "${FUN[@]}"; do
+    "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id "${item##*:}" --background "$TIDBYT_DEVICE_ID" "$DIR/${item%%:*}.webp" || exit 1
+  done
 fi

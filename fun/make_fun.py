@@ -469,7 +469,852 @@ def aurora():
     return frames
 
 
-SCENES = {"fire": fire, "snow": snow, "aquarium": aquarium, "sunset": sunset, "aurora": aurora}
+# ---------------------------------------------------------------- fireworks
+
+def fireworks():
+    rnd = random.Random(77)
+    stars = [(rnd.randrange(W), rnd.randrange(20), rnd.random()) for _ in range(14)]
+    bursts = [  # start frame, x, y, colour, particles
+        (0, 14, 9, (255, 200, 60), 46), (17, 46, 8, (255, 60, 90), 44), (36, 28, 12, (70, 200, 255), 40),
+        (52, 54, 13, (255, 80, 230), 36), (66, 9, 13, (90, 255, 120), 36), (80, 36, 8, (255, 236, 200), 46),
+    ]
+    parts = {}
+    for b in bursts:
+        r = random.Random(b[0] + 5)
+        parts[b[0]] = [(i / float(b[4]) * TAU * 3 + r.uniform(-0.1, 0.1), (0.42, 0.72, 1.0)[i % 3] * r.uniform(0.92, 1.0)) for i in range(b[4])]
+    skyline = [3, 3, 5, 5, 5, 2, 2, 7, 7, 7, 4, 4, 4, 6, 6, 3, 3, 3, 8, 8, 8, 5, 5, 2, 2, 4, 4, 4, 9, 9, 6, 6,
+               6, 3, 3, 5, 5, 5, 7, 7, 2, 2, 4, 4, 6, 6, 6, 3, 3, 8, 8, 5, 5, 5, 2, 2, 7, 7, 4, 4, 4, 6, 6, 3]
+    windows = [(x, H - 1 - rnd.randrange(skyline[x])) for x in range(W) if rnd.random() < 0.22]
+    RISE, LIFE = 10, 34
+    frames = []
+    for f in range(T):
+        c = Canvas()
+        flash = (0, 0, 0)
+        for start, bx, by, col, _ in bursts:
+            age = (f - start) % T - RISE
+            if 0 <= age < 6:
+                flash = add(flash, col, 0.09 * (1 - age / 6.0))
+        for y in range(H):
+            base = add(ramp([(0, (2, 2, 14)), (1, (10, 8, 34))], y / 31.0), flash)
+            for x in range(W):
+                c.set(x, y, base)
+        for x, y, p in stars:
+            c.blend(x, y, (220, 225, 255), 0.2 + 0.4 * (0.5 + 0.5 * math.sin(TAU * (f / T * 2 + p))))
+        for start, bx, by, col, _ in bursts:
+            t = (f - start) % T
+            if t < RISE:                                  # rocket going up
+                k = t / float(RISE)
+                y = 30 - (30 - by) * (1 - (1 - k) ** 2)
+                for i in range(3):
+                    c.glow(bx + math.sin(t + i) * 0.4, y + i * 1.2, (255, 220, 150), 0.9 - i * 0.3)
+                continue
+            age = t - RISE
+            if age >= LIFE:
+                continue
+            fade = clamp(1.25 * (1 - age / float(LIFE)) ** 0.9)
+            for ang, sp in parts[start]:
+                for back, dim in ((0, 1.0), (2, 0.6), (4, 0.35), (6, 0.18)):
+                    a = max(age - back, 0)
+                    rad = 12.5 * sp * (1 - math.exp(-a / 6.0))
+                    x = bx + math.cos(ang) * rad
+                    y = by + math.sin(ang) * rad * 0.9 + 0.006 * a * a
+                    tw = 1.0 if age < LIFE * 0.6 else (0.4 + 0.6 * ((int(ang * 50) + f) % 2))
+                    c.glow(x, y, col if back or age > 3 else (255, 255, 255), fade * dim * tw)
+        for x in range(W):                                # city
+            for y in range(H - skyline[x], H):
+                c.set(x, y, (6, 6, 16))
+        for x, y in windows:
+            c.set(x, y, (200, 150, 60) if (x * 7 + y) % 5 else (90, 150, 200))
+        frames.append(c.image())
+    return frames
+
+
+# ---------------------------------------------------------------- digital rain
+
+def rain():
+    rnd = random.Random(42)
+    COLS, ROWS, CYCLE = 16, 8, 16
+    glyphs = [[rnd.random() < 0.55 for _ in range(9)] for _ in range(40)]
+    for g in glyphs:
+        g[4] = True
+    cols = [(rnd.randrange(CYCLE), rnd.choice([2, 2, 3, 3, 4]), rnd.randrange(1000)) for _ in range(COLS)]
+    frames = []
+    for f in range(T):
+        c = Canvas((0, 3, 1))
+        for cx, (off, loops, seed) in enumerate(cols):
+            head = (off + loops * f * CYCLE / float(T)) % CYCLE
+            for cy in range(ROWS):
+                d = (head - cy) % CYCLE                   # cells behind the head
+                if d > 9:
+                    continue
+                g = glyphs[(seed + cy * 7 + (f // 6 if (seed + cy) % 3 else 0) * 13) % len(glyphs)]
+                if d < 1:
+                    col = (200, 255, 215)
+                else:
+                    col = mix((40, 255, 90), (0, 40, 12), clamp(d / 9.0) ** 0.7)
+                for i, on in enumerate(g):
+                    if on:
+                        c.set(cx * 4 + i % 3, cy * 4 + i // 3, col)
+        frames.append(c.image())
+    return frames
+
+
+# ---------------------------------------------------------------- cat at the window
+
+CAT = [
+    "..#.....#..",
+    "..##...##..",
+    "..#######..",
+    "..#######..",
+    "..#######..",
+    "...#####...",
+    "..#######..",
+    ".#########.",
+    ".#########.",
+    "###########",
+    "###########",
+    "###########",
+    "###########",
+]
+TAILS = [  # tail pixels relative to the cat's bottom right corner, four poses
+    [(1, 0), (2, 0), (3, 0), (4, 0), (5, -1), (6, -2), (6, -3)],
+    [(1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, -1), (7, -2)],
+    [(1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 0), (7, -1)],
+    [(1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, -1), (7, -2)],
+]
+
+
+def cat():
+    rnd = random.Random(9)
+    flakes = [(rnd.uniform(9, 55), rnd.uniform(0, 24), rnd.random() * TAU, rnd.choice([1, 2, 3])) for _ in range(26)]
+    stars = [(rnd.randrange(10, 54), rnd.randrange(3, 13), rnd.random()) for _ in range(9)]
+    houses = [(10, 5), (15, 3), (20, 6), (26, 4), (50, 5)]
+    X0, X1, Y0, Y1 = 8, 55, 2, 24                        # glass area
+    frames = []
+    for f in range(T):
+        ph = f / T
+        c = Canvas()
+        lamp = 0.9 + 0.1 * math.sin(TAU * ph * 3)
+        for y in range(H):
+            for x in range(W):
+                d = math.hypot(x - 60, y - 30)
+                c.set(x, y, mix((50, 30, 44), (118, 70, 60), clamp(1 - d / 62.0) * lamp))
+        for y in range(Y0, Y1 + 1):                       # the night outside
+            col = ramp([(0, (4, 7, 30)), (1, (20, 34, 78))], (y - Y0) / float(Y1 - Y0))
+            for x in range(X0, X1 + 1):
+                c.set(x, y, col)
+        for x, y, p in stars:
+            c.blend(x, y, (235, 240, 255), 0.3 + 0.6 * (0.5 + 0.5 * math.sin(TAU * (ph * 2 + p))))
+        for y in range(3, 12):                            # moon
+            for x in range(40, 52):
+                if math.hypot(x - 45.5, y - 7) <= 2.9:
+                    c.set(x, y, (255, 246, 205))
+                elif math.hypot(x - 45.5, y - 7) <= 5.5:
+                    c.blend(x, y, (150, 170, 230), 0.12)
+        for hx, hh in houses:                             # far roofs
+            for y in range(Y1 - hh, Y1 + 1):
+                for x in range(hx, hx + 5):
+                    c.set(x, y, (28, 38, 78))
+            c.set(hx + 1 + hh % 3, Y1 - hh + 2, (255, 200, 90))
+        for x in range(X0, X1 + 1):                       # snow on the outer sill
+            c.set(x, Y1, (214, 226, 246))
+        for x0, y0, p, k in flakes:
+            x = x0 + math.sin(TAU * ph * 2 + p) * 1.2
+            y = Y0 + (y0 + k * f * 23 / float(T)) % 23
+            if X0 <= x <= X1:
+                c.blend(x, y, (255, 255, 255), 0.5 + 0.17 * k)
+        FR = (226, 208, 178)                              # frame
+        for x in range(X0 - 2, X1 + 3):
+            for y in (Y0 - 2, Y0 - 1, Y1 + 1):
+                c.set(x, y, FR)
+        for y in range(Y0 - 2, Y1 + 2):
+            for x in (X0 - 2, X0 - 1, X1 + 1, X1 + 2, 31, 32):
+                c.set(x, y, FR)
+        for x in range(X0, X1 + 1):
+            c.set(x, 9, FR)
+        for i, x in enumerate(range(X0, X1 + 1, 4)):      # garland on the frame
+            on = (int(ph * 12) + i) % 3 == 0
+            c.set(x, Y0 - (1 if i % 2 else 0), mix((0, 0, 0), BULB_COLORS[i % 4], 1.0 if on else 0.35))
+        for x in range(4, 60):                            # inner sill
+            c.set(x, Y1 + 2, (244, 232, 208)); c.set(x, Y1 + 3, (196, 176, 148))
+        # plant
+        for x, y in ((12, 25), (13, 25), (14, 25), (12, 24), (13, 24), (14, 24)):
+            c.set(x, y, (170, 84, 50))
+        for x, y in ((13, 23), (13, 22), (12, 21), (14, 21), (11, 20), (15, 20), (13, 20), (13, 19), (11, 22), (15, 22)):
+            c.set(x, y, (46, 150, 70))
+        # cat
+        cx, cy = 37, Y1 + 2 - len(CAT)
+        ear = (f % 48) in (20, 21, 22)
+        for j, row in enumerate(CAT):
+            for i, ch in enumerate(row):
+                if ch == "#":
+                    if ear and j == 0 and i > 5:
+                        continue
+                    rim = i == 0 or row[i - 1] == "."
+                    c.set(cx + i, cy + j, (96, 104, 150) if rim else (16, 14, 24))
+        pose = TAILS[(f // 6) % 4]
+        for dx, dy in pose:
+            c.set(cx + 10 + dx, Y1 + 1 + dy, (16, 14, 24))
+        frames.append(c.image())
+    return frames
+
+
+# ---------------------------------------------------------------- night drive
+
+CAR = [
+    "........BBBBBBBBB.......",
+    ".......BGGGBGGGGGB......",
+    "......BGGGGBGGGGGGB.....",
+    ".BBBBBBBBBBBBBBBBBBBBBB.",
+    "RBLLLLLLLLLLLLLLLLLLLLBY",
+    "RBBBBBBBBBBBBBBBBBBBBBBY",
+    ".BBB....BBBBBBBB....BBB.",
+]
+CAR_COLORS = {"B": (36, 96, 214), "L": (110, 170, 255), "G": (150, 215, 240), "R": (255, 40, 40), "Y": (255, 240, 170)}
+WHEEL = ([".KK.", "KSKK", "KKSK", ".KK."], [".KK.", "KKSK", "KSKK", ".KK."])
+
+
+def drive():
+    rnd = random.Random(33)
+    stars = [(rnd.randrange(W), rnd.randrange(13), rnd.random()) for _ in range(16)]
+    far = [10 + 2.5 * math.sin(x / 64.0 * TAU) + 2 * math.sin(x / 64.0 * TAU * 3 + 1) for x in range(W)]
+    town = [rnd.choice([2, 3, 3, 4, 5, 6]) for _ in range(32)]
+    lit = [(rnd.randrange(64), rnd.randrange(1, 5)) for _ in range(14)]
+    ROAD = 24
+    frames = []
+    for f in range(T):
+        ph = f / T
+        c = Canvas()
+        for y in range(ROAD):
+            col = ramp([(0, (4, 4, 22)), (0.7, (24, 18, 60)), (1, (70, 34, 80))], y / float(ROAD - 1))
+            for x in range(W):
+                c.set(x, y, col)
+        for x, y, p in stars:
+            c.blend(x, y, (235, 235, 255), 0.25 + 0.6 * (0.5 + 0.5 * math.sin(TAU * (ph * 2 + p))))
+        for y in range(2, 9):                             # moon
+            for x in range(48, 56):
+                if math.hypot(x - 51.5, y - 5) <= 2.6:
+                    c.set(x, y, (255, 246, 205))
+        s1 = int(f * 64 / T)                              # hills, one screen per loop
+        for x in range(W):
+            for y in range(int(far[(x + s1) % 64] + 6), ROAD):
+                c.set(x, y, (20, 16, 50))
+        s2 = int(f * 128 / T)                             # town, two screens per loop
+        for x in range(W):
+            wx = (x + s2) % 64
+            h = town[wx // 2]
+            for y in range(ROAD - h, ROAD):
+                c.set(x, y, (10, 9, 30))
+        for wx, wy in lit:
+            if wy < town[wx // 2]:
+                c.set((wx - s2) % 64, ROAD - wy, (255, 200, 90))
+        for y in range(ROAD, H):                          # road
+            for x in range(W):
+                c.set(x, y, (26, 26, 38) if y > ROAD else (70, 70, 90))
+        s3 = int(f * 384 / T)
+        for x in range(W):
+            if (x + s3) % 12 < 6:
+                c.set(x, 29, (230, 230, 200))
+        for x in range(W):                                # lamp posts every 32 px
+            wx = (x + s3) % 32
+            if wx == 0:
+                for y in range(11, ROAD):
+                    c.set(x, y, (60, 60, 80))
+                for i in range(1, 4):
+                    c.set(x - i, 11, (60, 60, 80))
+                c.set(x - 3, 12, (255, 236, 160))
+                for y in range(13, ROAD + 1):
+                    for dx in range(-8, 9):
+                        if abs(dx) <= (y - 12) * 0.5:
+                            c.glow(x - 3 + dx, y, (255, 220, 130), 0.10)
+        bob = 1 if (f // 12) % 4 == 0 else 0
+        cx, cy = 14, 18 - bob
+        for i in range(1, 22):                            # headlight beam
+            for dy in range(-1, 3):
+                if abs(dy - 0.5) <= 0.6 + i * 0.09:
+                    c.glow(cx + 23 + i, cy + 5 + dy, (255, 240, 170), 0.5 * (1 - i / 22.0))
+        for x in range(cx + 1, cx + 23):                  # shadow
+            c.blend(x, 27, (0, 0, 0), 0.5)
+        c.sprite(CAR, CAR_COLORS, cx, cy)
+        wheel = WHEEL[(f // 2) % 2]
+        for wx in (cx + 4, cx + 16):
+            c.sprite(wheel, {"K": (8, 8, 12), "S": (170, 176, 190)}, wx, cy + 5 + bob)
+        frames.append(c.image())
+    return frames
+
+
+# ---------------------------------------------------------------- space
+
+ROCKET = [
+    "R...WWW...",
+    "RR.WWWWW..",
+    ".RWWWBBWW.",
+    ".RWWWBBWWW",
+    ".RWWWWWWW.",
+    "RR.WWWWW..",
+    "R...WWW...",
+]
+
+
+def space():
+    rnd = random.Random(61)
+    layers = [(1, 0.35, 22), (2, 0.65, 14), (4, 1.0, 8)]
+    stars = [[(rnd.uniform(0, W), rnd.randrange(H)) for _ in range(n)] for _, _, n in layers]
+    PX, PY, PR = 44, 18, 9
+    frames = []
+    for f in range(T):
+        ph = f / T
+        c = Canvas()
+        for y in range(H):
+            for x in range(W):
+                neb = max(0.0, math.sin(x / 13.0 + 1) * math.sin(y / 7.0 + 2))
+                c.set(x, y, add((3, 2, 14), (46, 10, 70), neb * 0.5))
+        for (loops, bright, _), ss in zip(layers, stars):
+            for x0, y in ss:
+                c.blend((x0 - loops * f * W / float(T)) % W, y, (240, 240, 255), bright)
+
+        def ring(front):
+            ct, st = math.cos(-0.36), math.sin(-0.36)
+            for i in range(360):
+                a = i / 360.0 * TAU
+                if (math.sin(a) > 0) != front:
+                    continue
+                for k in range(11):
+                    rr = 12.5 + k * 0.5
+                    if k in (5, 6):
+                        continue                          # gap between the rings
+                    col = (226, 204, 168) if k < 5 else (168, 146, 130)
+                    ex, ey = math.cos(a) * rr, math.sin(a) * rr * 0.27
+                    c.set(round(PX + ex * ct - ey * st), round(PY + ex * st + ey * ct), col)
+
+        ring(False)
+        for y in range(H):                                # planet
+            for x in range(W):
+                dx, dy = x - PX, y - PY
+                d = math.hypot(dx, dy)
+                if d <= PR:
+                    band = math.sin((dy + dx * 0.25) / 1.9 + math.sin(dx / 5.0 + TAU * ph) * 0.8)
+                    col = mix((232, 150, 80), (250, 206, 140), 0.5 + 0.5 * band)
+                    light = clamp(0.25 + 0.95 * ((-dx * 0.7 - dy * 0.7) / PR * 0.5 + 0.5))
+                    c.set(x, y, mix((14, 6, 26), col, light))
+        ring(True)
+        a = TAU * ph                                      # moon
+        mx, my = PX + math.cos(a) * 24, PY - 12 + math.sin(a) * 3
+        if math.sin(a) > 0 or math.hypot(mx - PX, my - PY) > PR + 1:
+            for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                c.set(mx + dx, my + dy, (200, 204, 220) if dx + dy < 2 else (120, 124, 150))
+        rx = -14 + f * 92.0 / T                           # rocket
+        ry = 6 + math.sin(TAU * ph * 2) * 2
+        flame = (4, 6, 5, 7)[f % 4]
+        for i in range(flame):
+            for dy in ((0,), (-1, 0, 1))[i < 2]:
+                c.glow(rx - 1 - i, ry + 3 + dy, (255, 200, 60) if i < 2 else (255, 90, 20), 1.0 - i * 0.12)
+        c.sprite(ROCKET, {"W": (236, 238, 246), "R": (230, 50, 50), "B": (70, 170, 255)}, round(rx), round(ry))
+        frames.append(c.image())
+    return frames
+
+
+# ================================================================ personal scenes
+
+FONT = {
+    "A": [".#.", "#.#", "###", "#.#", "#.#"], "B": ["##.", "#.#", "##.", "#.#", "##."],
+    "D": ["##.", "#.#", "#.#", "#.#", "##."], "E": ["###", "#..", "##.", "#..", "###"],
+    "F": ["###", "#..", "##.", "#..", "#.."], "G": [".##", "#..", "#.#", "#.#", ".##"],
+    "I": ["#", "#", "#", "#", "#"], "K": ["#.#", "#.#", "##.", "#.#", "#.#"],
+    "L": ["#..", "#..", "#..", "#..", "###"], "M": ["#...#", "##.##", "#.#.#", "#...#", "#...#"],
+    "N": ["#..#", "##.#", "#.##", "#..#", "#..#"], "O": [".#.", "#.#", "#.#", "#.#", ".#."],
+    "R": ["##.", "#.#", "##.", "#.#", "#.#"], "S": [".##", "#..", ".#.", "..#", "##."],
+    "Б": ["###", "#..", "##.", "#.#", "##."], "И": ["#..#", "#..#", "#.##", "##.#", "#..#"],
+    "Л": [".##", "#.#", "#.#", "#.#", "#.#"], "Д": [".##.", ".#.#", ".#.#", "####", "#..#"],
+    "С": [".##", "#..", "#..", "#..", ".##"], "Н": ["#.#", "#.#", "###", "#.#", "#.#"],
+    "К": ["#.#", "#.#", "##.", "#.#", "#.#"], "М": ["#...#", "##.##", "#.#.#", "#...#", "#...#"],
+    "О": [".#.", "#.#", "#.#", "#.#", ".#."], "А": [".#.", "#.#", "###", "#.#", "#.#"],
+    " ": ["..", "..", "..", "..", ".."],
+}
+
+
+def text_width(s):
+    return sum(len(FONT[ch][0]) + 1 for ch in s) - 1
+
+
+def text(c, x, y, s, color):
+    """color is one colour or a function row -> colour."""
+    for ch in s:
+        g = FONT[ch]
+        for j, row in enumerate(g):
+            for i, bit in enumerate(row):
+                if bit == "#":
+                    c.set(x + i, y + j, color(j) if callable(color) else color)
+        x += len(g[0]) + 1
+    return x
+
+
+def eland_color(row):
+    return (176, 181, 188) if row < 2 else (255, 150, 40)
+
+
+# ---------------------------------------------------------------- Grandfar pump
+
+def pump():
+    rnd = random.Random(4)
+    PIPE, PIPE_HI, WATER, WATER_HI = (120, 128, 142), (176, 184, 198), (30, 120, 230), (150, 215, 255)
+    # pipe centre line: pool -> pump (suction), pump -> spout (pressure)
+    suction = [(x, 28) for x in range(43, 23, -1)] + [(23, y) for y in range(28, 25, -1)]
+    pressure = [(23, y) for y in range(16, 8, -1)] + [(x, 9) for x in range(23, 40)]
+    drops = [(rnd.random(), rnd.uniform(-1.0, 1.0)) for _ in range(10)]
+    frames = []
+    for f in range(T):
+        ph = f / T
+        c = Canvas()
+        for y in range(H):
+            for x in range(W):
+                c.set(x, y, ramp([(0, (6, 10, 26)), (1, (12, 20, 44))], y / 31.0))
+        text(c, 31, 1, "GRANDFAR", (90, 170, 255))
+        for x in range(W):
+            c.set(x, 31, (40, 44, 60))
+        # pipes with moving water marks
+        for path, phase in ((suction, 0), (pressure, 3)):
+            for i, (x, y) in enumerate(path):
+                horiz = (i + 1 < len(path) and path[i + 1][1] == y) or (i and path[i - 1][1] == y)
+                flow = ((i - f * 24 * 8 // T) + phase) % 8 < 3
+                core = WATER_HI if flow else WATER
+                if horiz:
+                    c.set(x, y - 1, PIPE_HI); c.set(x, y, core); c.set(x, y + 1, PIPE)
+                else:
+                    c.set(x - 1, y, PIPE_HI); c.set(x, y, core); c.set(x + 1, y, PIPE)
+        # pool
+        for x in range(42, 63):
+            c.set(x, 30, (90, 96, 110))
+        for y in range(22, 31):
+            c.set(41, y, (120, 128, 142)); c.set(63, y, (120, 128, 142))
+        for x in range(42, 63):
+            top = 24 + (1 if math.sin(x / 2.0 + TAU * ph * 4) > 0.3 else 0)
+            for y in range(top, 30):
+                c.set(x, y, mix((40, 140, 240), (14, 60, 160), (y - 24) / 6.0))
+            c.set(x, top, (170, 225, 255))
+        # spout and falling stream
+        for x in (40, 41, 42, 43):
+            c.set(x, 8, PIPE_HI); c.set(x, 9, WATER); c.set(x, 10, PIPE)
+        for y in range(10, 25):
+            for dx in (0, 1):
+                streak = (y - f * 3 + dx * 2) % 5 < 2
+                c.set(44 + dx, y, WATER_HI if streak else (60, 150, 245))
+        for life0, dirx in drops:                         # splash
+            life = (ph * 6 + life0) % 1.0
+            c.blend(44.5 + dirx * life * 6, 24 - math.sin(life * math.pi) * 4, (200, 235, 255), 1 - life)
+        # motor
+        for y in range(17, 27):
+            for x in range(3, 17):
+                rib = (x % 2 == 0)
+                c.set(x, y, (24, 70, 160) if rib else (36, 96, 206))
+            c.set(3, y, (16, 46, 110))
+        for x in range(3, 17):
+            c.set(x, 17, (86, 150, 255))
+        for y in range(18, 26):                           # fan cover
+            c.set(1, y, (70, 76, 96)); c.set(2, y, (104, 112, 136) if (y + f // 2) % 2 else (70, 76, 96))
+        for x in (5, 6, 12, 13):                          # feet
+            c.set(x, 27, (70, 76, 96)); c.set(x, 28, (70, 76, 96))
+        for x in range(4, 15):
+            c.set(x, 29, (90, 96, 116))
+        for x in range(8, 13):                            # terminal box
+            c.set(x, 15, (255, 150, 40)); c.set(x, 16, (226, 120, 20))
+        # volute with a spinning impeller
+        CX, CY = 23, 21
+        for y in range(14, 29):
+            for x in range(16, 31):
+                d = math.hypot(x - CX, y - CY)
+                if d <= 5.4:
+                    c.set(x, y, (44, 110, 226) if d > 4.2 else (10, 30, 70))
+        ang = TAU * ph * 6
+        for b in range(4):
+            a = ang + b * TAU / 4
+            for r in (1.2, 2.2, 3.2):
+                c.set(round(CX + math.cos(a + r * 0.25) * r), round(CY + math.sin(a + r * 0.25) * r), (150, 215, 255))
+        c.set(CX, CY, (255, 150, 40))
+        # gauge
+        for y in range(4, 11):
+            for x in range(7, 14):
+                d = math.hypot(x - 10, y - 7)
+                if d <= 3.2:
+                    c.set(x, y, (230, 234, 240) if d <= 2.4 else (120, 128, 142))
+        for y in (11, 12, 13, 14):
+            c.set(10, y, (120, 128, 142))
+        na = -2.2 + 0.35 * math.sin(TAU * ph * 4) + 0.15 * math.sin(TAU * ph * 9)
+        for r in (0.8, 1.6, 2.2):
+            c.set(round(10 + math.cos(na) * r), round(7 + math.sin(na) * r), (230, 40, 40))
+        frames.append(c.image())
+    return frames
+
+
+# ---------------------------------------------------------------- ELAND truck
+
+SHOPS = [("MILE", (40, 150, 90)), ("ОМА", (226, 60, 50)), ("БИЛД", (40, 110, 220)), ("KSK", (240, 170, 30))]
+
+
+def truck():
+    rnd = random.Random(12)
+    stars = []
+    ROAD = 24
+    STEP = 40                                             # px between shops
+    span = STEP * len(SHOPS)
+    frames = []
+    for f in range(T):
+        ph = f / T
+        c = Canvas()
+        for y in range(ROAD):
+            col = ramp([(0, (10, 10, 44)), (0.55, (70, 40, 110)), (0.85, (220, 110, 90)), (1, (255, 180, 100))], y / float(ROAD - 1))
+            for x in range(W):
+                c.set(x, y, col)
+        for x, y, p in stars:
+            c.blend(x, y, (240, 235, 255), 0.2 + 0.5 * (0.5 + 0.5 * math.sin(TAU * (ph * 2 + p))))
+        scroll = f * span / float(T)
+        for i, (name, col) in enumerate(SHOPS):           # shops go by
+            x0 = round((i * STEP - scroll) % span) - 30
+            for y in range(1, ROAD):
+                for x in range(x0, x0 + 28):
+                    c.set(x, y, (44, 38, 72))
+            for y in range(1, 9):                         # sign board
+                for x in range(x0, x0 + 28):
+                    c.set(x, y, col)
+            text(c, x0 + 14 - text_width(name) // 2, 2, name, (255, 255, 255))
+            for wx in (x0 + 3, x0 + 12, x0 + 21):         # windows
+                for y in (11, 12, 13, 17, 18, 19):
+                    for x in (wx, wx + 1, wx + 2, wx + 3):
+                        c.set(x, y, (255, 214, 120))
+        for y in range(ROAD, H):                          # road
+            for x in range(W):
+                c.set(x, y, (60, 60, 78) if y == ROAD else (24, 24, 36))
+        dash = int(f * span * 3 / float(T))
+        for x in range(W):
+            if (x + dash) % 12 < 6:
+                c.set(x, 30, (220, 220, 190))
+        # truck
+        bob = 1 if (f // 8) % 3 == 0 else 0
+        tx, ty = 8, 11 - bob
+        for y in range(ty, ty + 12):                      # box
+            for x in range(tx, tx + 27):
+                c.set(x, y, (236, 238, 244) if y > ty else (255, 255, 255))
+            c.set(tx + 26, y, (190, 194, 206))
+        text(c, tx + 3, ty + 3, "ELAND", eland_color)
+        for x in range(tx + 3, tx + 24):
+            c.set(x, ty + 9, (255, 150, 40))
+        for y in range(ty + 4, ty + 12):                  # cab
+            for x in range(tx + 28, tx + 37):
+                c.set(x, y, (255, 140, 30))
+        for x in range(tx + 28, tx + 35):
+            c.set(x, ty + 3, (255, 140, 30))
+        for y in (ty + 4, ty + 5, ty + 6):
+            for x in range(tx + 31, tx + 36):
+                c.set(x, y, (150, 220, 250))
+        c.set(tx + 36, ty + 9, (255, 246, 190)); c.set(tx + 36, ty + 10, (255, 246, 190))
+        for x in range(tx, tx + 37):                      # chassis
+            c.set(x, ty + 12, (40, 40, 52))
+        for i in range(1, 14):                            # headlight beam
+            for dy in (0, 1, 2):
+                c.glow(tx + 36 + i, ty + 9 + dy, (255, 240, 170), 0.35 * (1 - i / 14.0))
+        wheel = WHEEL[(f // 2) % 2]
+        for wx in (tx + 3, tx + 9, tx + 30):
+            c.sprite(wheel, {"K": (8, 8, 12), "S": (170, 176, 190)}, wx, ty + 11 + bob)
+        for k in range(3):                                # exhaust
+            life = (ph * 4 + k / 3.0) % 1.0
+            c.blend(tx - 1 - life * 6, ty + 11 - life * 4, (170, 170, 190), 0.5 * (1 - life))
+        frames.append(c.image())
+    return frames
+
+
+# ---------------------------------------------------------------- tablets -> cloud -> Tidbyt
+
+def network():
+    import base64 as b64, io, re
+    here = os.path.dirname(os.path.abspath(__file__))
+    src = open(os.path.join(here, "..", "tablets", "tablets.star"), encoding="utf-8").read()
+    png = Image.open(io.BytesIO(b64.b64decode(re.search(r'MAP_PNG = "([^"]+)"', src).group(1)))).convert("RGBA")
+    stores = [(16, 12, 0), (19, 13, 24), (11, 17, 48), (30, 21, 72)]     # x, y, frame when it reports
+    CLOUD, TID = (53, 8), (53, 24)
+    FLY = 22
+    frames = []
+    for f in range(T):
+        ph = f / T
+        c = Canvas((4, 6, 16))
+        for y in range(png.height):
+            for x in range(png.width):
+                r, g, b, a = png.getpixel((x, y))
+                if a:
+                    c.blend(x, y + 1, (r, g, b), a / 255.0)
+        hit = 0.0
+        lit = []
+        for sx, sy, _ in stores:                          # faint routes
+            for k in range(1, 24):
+                k = k / 24.0
+                mx, my = (sx + CLOUD[0]) / 2.0, min(sy + 1, CLOUD[1]) - 9
+                x = (1 - k) ** 2 * sx + 2 * (1 - k) * k * mx + k * k * (CLOUD[0] - 4)
+                y = (1 - k) ** 2 * (sy + 1) + 2 * (1 - k) * k * my + k * k * (CLOUD[1] + 1)
+                c.blend(x, y, (70, 110, 160), 0.45)
+        for y in range(CLOUD[1] + 4, TID[1] - 4, 2):
+            c.set(CLOUD[0], y, (110, 80, 40))
+        for i, (sx, sy, t0) in enumerate(stores):
+            age = (f - t0) % T
+            sy += 1
+            ring = age / 10.0
+            if age < 10:                                  # ping ring at the store
+                for k in range(16):
+                    a = k / 16.0 * TAU
+                    c.glow(sx + math.cos(a) * ring * 3.2, sy + math.sin(a) * ring * 3.2, (60, 255, 120), 0.7 * (1 - ring))
+            c.set(sx, sy, (60, 255, 120))
+            if age < FLY:                                 # packet flies to the cloud
+                for back in range(5):
+                    k = clamp((age - back * 0.7) / float(FLY))
+                    k = k * k * (3 - 2 * k)
+                    mx, my = (sx + CLOUD[0]) / 2.0, min(sy, CLOUD[1]) - 9
+                    x = (1 - k) ** 2 * sx + 2 * (1 - k) * k * mx + k * k * (CLOUD[0] - 4)
+                    y = (1 - k) ** 2 * sy + 2 * (1 - k) * k * my + k * k * (CLOUD[1] + 1)
+                    c.glow(x, y, (120, 255, 170) if back else (255, 255, 255), 1.0 - back * 0.2)
+            elif age < FLY + 6:
+                hit = max(hit, 1 - (age - FLY) / 6.0)
+            if FLY + 4 <= age < FLY + 12:                 # cloud -> Tidbyt
+                k = (age - FLY - 4) / 8.0
+                c.glow(CLOUD[0], CLOUD[1] + 4 + k * 8, (255, 200, 90), 1.0)
+                c.glow(CLOUD[0], CLOUD[1] + 3 + k * 8, (255, 200, 90), 0.5)
+            lit.append(clamp(1.0 - max(age - FLY - 12, 0) / 60.0) if age >= FLY + 12 else 0.35)
+        # cloud
+        cx, cy = CLOUD
+        col = mix((255, 150, 40), (255, 236, 190), hit)
+        for y in range(cy - 5, cy + 4):
+            for x in range(cx - 9, cx + 9):
+                inside = (math.hypot(x - cx + 4, y - cy) <= 3.2 or math.hypot(x - cx, y - cy + 1.5) <= 4.2
+                          or math.hypot(x - cx - 4.5, y - cy) <= 3.0 or (cy <= y <= cy + 2 and cx - 5 <= x <= cx + 5))
+                if inside and y <= cy + 2:
+                    c.set(x, y, col if y < cy + 2 else mix(col, (150, 70, 10), 0.4))
+        # Tidbyt
+        tx, ty = TID
+        for y in range(ty - 4, ty + 5):
+            for x in range(tx - 9, tx + 10):
+                edge = x in (tx - 9, tx + 9) or y in (ty - 4, ty + 4)
+                c.set(x, y, (150, 100, 56) if edge else (8, 8, 12))
+        for x in range(tx - 9, tx + 10):
+            c.set(x, ty - 4, (186, 130, 76))
+        for i, v in enumerate(lit):
+            c.set(tx - 6 + i * 4, ty, mix((20, 60, 30), (60, 255, 120), v))
+            c.set(tx - 5 + i * 4, ty, mix((20, 60, 30), (60, 255, 120), v))
+            c.set(tx - 6 + i * 4, ty + 1, mix((20, 60, 30), (60, 255, 120), v))
+            c.set(tx - 5 + i * 4, ty + 1, mix((20, 60, 30), (60, 255, 120), v))
+        frames.append(c.image())
+    return frames
+
+
+# ---------------------------------------------------------------- night coding
+
+CODE = [  # (indent, [(length, colour index), ...])
+    (0, [(3, 0), (5, 1)]), (2, [(4, 2), (2, 3), (4, 1)]), (2, [(2, 0), (6, 3)]),
+    (4, [(5, 1), (3, 2)]), (2, [(6, 3)]), (0, [(4, 0), (3, 2), (2, 1)]),
+]
+CODE_COLORS = [(255, 120, 200), (120, 200, 255), (255, 210, 100), (150, 240, 150)]
+
+
+def desk():
+    rnd = random.Random(2)
+    flakes = [(rnd.uniform(3, 12), rnd.uniform(0, 12), rnd.choice([1, 2])) for _ in range(8)]
+    total = sum(sum(n for n, _ in segs) for _, segs in CODE)
+    frames = []
+    for f in range(T):
+        ph = f / T
+        c = Canvas()
+        for y in range(H):
+            for x in range(W):
+                d = math.hypot(x - 46, y - 12)
+                c.set(x, y, mix((14, 12, 28), (40, 44, 84), clamp(1 - d / 40.0)))
+        for y in range(29, H):
+            for x in range(W):
+                c.set(x, y, (30, 22, 30))
+        # window
+        for y in range(3, 16):
+            for x in range(2, 14):
+                edge = x in (2, 13, 7) or y in (3, 15, 9)
+                c.set(x, y, (120, 110, 130) if edge else (6, 12, 40))
+        c.set(10, 5, (255, 246, 205)); c.set(11, 5, (255, 246, 205)); c.set(10, 6, (255, 246, 205)); c.set(11, 6, (255, 246, 205))
+        for x0, y0, k in flakes:
+            x, y = round(x0), 4 + int((y0 + k * f * 11 / float(T)) % 11)
+            if x not in (2, 13, 7) and y not in (9,):
+                c.blend(x, y, (255, 255, 255), 0.8)
+        # shelf with a Tidbyt on it
+        for x in range(26, 40):
+            c.set(x, 7, (120, 84, 50))
+        for y in range(1, 7):
+            for x in range(27, 39):
+                edge = x in (27, 38) or y in (1, 6)
+                c.set(x, y, (170, 116, 66) if edge else (6, 6, 10))
+        mode = (f // 24) % 4
+        if mode == 0:                                     # tiny weather
+            for x, y in ((29, 3), (30, 3), (29, 4), (30, 4)):
+                c.set(x, y, (255, 210, 60))
+            for x in (33, 34, 36):
+                c.set(x, 3, (255, 255, 255)); c.set(x, 4, (255, 255, 255))
+        elif mode == 1:                                   # tiny traffic
+            for x in range(28, 38):
+                c.set(x, 4, (70, 70, 80))
+            c.set(28 + (f // 2) % 10, 3, (60, 255, 120)); c.set(28 + (f // 2 + 5) % 10, 3, (255, 80, 60))
+        elif mode == 2:                                   # tiny rates
+            for i, h in enumerate((1, 2, 1, 3, 2, 3, 4, 3)):
+                for k in range(h):
+                    c.set(29 + i, 5 - k, (60, 220, 120))
+        else:                                             # tiny map dots
+            for x, col in ((29, (60, 255, 120)), (32, (60, 255, 120)), (35, (255, 200, 40)), (37, (60, 255, 120))):
+                c.set(x, 3 + (x % 2), col)
+        # desk
+        for x in range(30, 64):
+            c.set(x, 22, (150, 104, 60)); c.set(x, 23, (110, 74, 42))
+        for y in range(24, 29):
+            c.set(32, y, (90, 60, 36)); c.set(61, y, (90, 60, 36))
+        # monitor
+        for y in range(5, 19):
+            for x in range(40, 59):
+                edge = x in (40, 58) or y in (5, 18)
+                c.set(x, y, (70, 74, 90) if edge else (8, 10, 22))
+        for y in (19, 20):
+            c.set(49, y, (70, 74, 90)); c.set(50, y, (70, 74, 90))
+        for x in range(46, 54):
+            c.set(x, 21, (70, 74, 90))
+        typed = min(int(f / 78.0 * total), total) if f < 84 else total
+        n = 0
+        for li, (indent, segs) in enumerate(CODE):
+            x = 42 + indent
+            for length, ci in segs:
+                for k in range(length):
+                    if n < typed:
+                        c.set(x, 7 + li * 2, CODE_COLORS[ci] if f < 84 else (90, 255, 140))
+                    elif n == typed and (f // 4) % 2 == 0:
+                        c.set(x, 7 + li * 2, (255, 255, 255))
+                    n += 1
+                    x += 1
+                x += 1
+        # keyboard and mug
+        for x in range(35, 44):
+            c.set(x, 21, (190, 194, 206) if x % 2 else (150, 154, 170))
+        for y in (19, 20, 21):
+            for x in (60, 61, 62):
+                c.set(x, y, (236, 236, 240))
+        c.set(63, 20, (236, 236, 240))
+        for k in range(3):
+            life = (ph * 3 + k / 3.0) % 1.0
+            c.blend(61 + math.sin(life * 6 + k) * 1.2, 18 - life * 6, (200, 200, 220), 0.6 * (1 - life))
+        # chair
+        for y in range(12, 26):
+            c.set(15, y, (50, 54, 70)); c.set(16, y, (70, 74, 94))
+        for x in range(15, 28):
+            c.set(x, 25, (70, 74, 94))
+        for y in range(26, 29):
+            c.set(21, y, (50, 54, 70))
+        for x in range(17, 26):
+            c.set(x, 29, (50, 54, 70))
+        # me
+        HOOD, HOOD_HI, SKIN, HAIR, JEANS = (46, 74, 170), (86, 124, 230), (238, 190, 150), (52, 36, 28), (40, 46, 78)
+        for y in range(14, 25):                           # body
+            for x in range(18, 26):
+                c.set(x, y, HOOD_HI if x == 25 else HOOD)
+        for y in range(7, 14):                            # head
+            for x in range(19, 26):
+                if math.hypot(x - 22, y - 10.3) <= 3.4:
+                    c.set(x, y, HAIR if (y <= 8 or x <= 20) else SKIN)
+        for x, y in ((19, 8), (20, 7), (21, 6), (22, 6), (23, 6), (24, 7), (21, 10), (21, 11), (20, 10), (20, 11)):
+            c.set(x, y, (210, 214, 226))                  # headphones
+        tap = (f // 3) % 2
+        for i in range(10):                               # arm to the keyboard
+            x = 25 + i
+            y = 16 + round(i * 0.45)
+            c.set(x, y, HOOD_HI); c.set(x, y + 1, HOOD)
+        c.set(35, 20 - tap, SKIN); c.set(36, 20 - (1 - tap), SKIN)
+        for x in range(22, 33):                           # legs
+            c.set(x, 24, JEANS); c.set(x, 25, JEANS)
+        for y in range(25, 29):
+            c.set(31, y, JEANS); c.set(32, y, JEANS)
+        c.set(31, 28, (230, 230, 236)); c.set(32, 28, (230, 230, 236)); c.set(33, 28, (230, 230, 236))
+        frames.append(c.image())
+    return frames
+
+
+# ---------------------------------------------------------------- night Minsk
+
+def minsk():
+    rnd = random.Random(53)
+    stars = [(rnd.randrange(W), rnd.randrange(10), rnd.random()) for _ in range(14)]
+    ROAD, CITY = 24, 128
+    blocks = [rnd.choice([3, 4, 4, 5, 6, 7, 8]) for _ in range(CITY // 4)]
+    lit = [(rnd.randrange(CITY), rnd.randrange(1, 7)) for _ in range(40)]
+    LIB = 70                                              # library position in the city strip
+
+    def library(c, x0, f):
+        cx = x0 + 9
+        for y in range(8, 21):                            # the diamond
+            half = (4 + (y - 8)) if y < 12 else (8 if y < 17 else 8 - (y - 16))
+            for x in range(cx - half, cx + half + 1):
+                k = (x * 3 + y * 5 + f // 4) % 7
+                col = [(30, 60, 200), (60, 120, 255), (140, 60, 220), (30, 60, 200), (255, 80, 160), (40, 90, 230), (80, 200, 255)][k]
+                c.set(x, y, mix((8, 10, 30), col, 0.85) if (x + y) % 2 == 0 else (10, 14, 44))
+        for y in range(21, ROAD):                         # podium
+            for x in range(cx - 10, cx + 11):
+                c.set(x, y, (20, 22, 52))
+        for x in range(cx - 10, cx + 11, 3):
+            c.set(x, 22, (255, 220, 140))
+
+    frames = []
+    for f in range(T):
+        ph = f / T
+        c = Canvas()
+        for y in range(ROAD):
+            col = ramp([(0, (4, 4, 22)), (0.7, (22, 16, 58)), (1, (60, 30, 80))], y / float(ROAD - 1))
+            for x in range(W):
+                c.set(x, y, col)
+        for x, y, p in stars:
+            c.blend(x, y, (235, 235, 255), 0.25 + 0.6 * (0.5 + 0.5 * math.sin(TAU * (ph * 2 + p))))
+        s2 = int(f * CITY / float(T))
+        for x in range(W):
+            wx = (x + s2) % CITY
+            for y in range(ROAD - blocks[wx // 4], ROAD):
+                c.set(x, y, (12, 11, 34))
+        for wx, wy in lit:
+            if wy < blocks[wx // 4]:
+                c.set((wx - s2) % CITY, ROAD - wy, (255, 200, 90))
+        lx = (LIB - s2) % CITY
+        library(c, lx - 20 if lx < CITY - 44 else lx - CITY - 20, f)
+        for y in range(ROAD, H):
+            for x in range(W):
+                c.set(x, y, (26, 26, 38) if y > ROAD else (70, 70, 90))
+        s3 = int(f * 384 / T)
+        for x in range(W):
+            if (x + s3) % 12 < 6:
+                c.set(x, 29, (230, 230, 200))
+        for x in range(W):
+            if (x + s3) % 32 == 0:
+                for y in range(11, ROAD):
+                    c.set(x, y, (60, 60, 80))
+                for i in range(1, 4):
+                    c.set(x - i, 11, (60, 60, 80))
+                c.set(x - 3, 12, (255, 236, 160))
+                for y in range(13, ROAD + 1):
+                    for dx in range(-8, 9):
+                        if abs(dx) <= (y - 12) * 0.5:
+                            c.glow(x - 3 + dx, y, (255, 220, 130), 0.10)
+        bob = 1 if (f // 12) % 4 == 0 else 0
+        cx, cy = 14, 18 - bob
+        for i in range(1, 22):
+            for dy in range(-1, 3):
+                if abs(dy - 0.5) <= 0.6 + i * 0.09:
+                    c.glow(cx + 23 + i, cy + 5 + dy, (255, 240, 170), 0.5 * (1 - i / 22.0))
+        for x in range(cx + 1, cx + 23):
+            c.blend(x, 27, (0, 0, 0), 0.5)
+        c.sprite(CAR, CAR_COLORS, cx, cy)
+        wheel = WHEEL[(f // 2) % 2]
+        for wx in (cx + 4, cx + 16):
+            c.sprite(wheel, {"K": (8, 8, 12), "S": (170, 176, 190)}, wx, cy + 5 + bob)
+        frames.append(c.image())
+    return frames
+
+
+SCENES = {
+    "fire": fire, "snow": snow, "aquarium": aquarium, "sunset": sunset, "aurora": aurora,
+    "fireworks": fireworks, "rain": rain, "cat": cat, "drive": drive, "space": space,
+    "pump": pump, "truck": truck, "network": network, "desk": desk, "minsk": minsk,
+}
 
 
 def main():
