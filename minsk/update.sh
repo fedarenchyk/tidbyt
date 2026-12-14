@@ -66,7 +66,7 @@ RATES_OUT="$DIR/rates.webp"
 # animations made by fun/make_fun.py: folder and file name, then the installation id
 FUN=(snow:snow truck:elandtruck balcony_evening:balcony)
 # installations taken off the device; delete once, then drop from this list
-RETIRED=(desk)
+RETIRED=()
 for item in "${FUN[@]}"; do
   name="${item%%:*}"
   "$PIXLET" render "$ROOT/$name/$name.star" -o "$DIR/$name.webp" || exit 1
