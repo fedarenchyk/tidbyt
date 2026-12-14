@@ -1408,10 +1408,281 @@ def minsk():
     return frames
 
 
+# ---------------------------------------------------------------- me on the balcony
+
+def balcony(night=False):
+    """night: False (day), True (New Year's night with fireworks) or \"evening\"."""
+    evening = night == "evening"
+    rnd = random.Random(19)
+    FRAME, FRAME_HI = (16, 17, 22), (34, 36, 44)
+    PANES = [(2, 20), (23, 42), (45, 61)]                 # glass, x from..to
+    SILL = 21
+    flakes = [(rnd.uniform(0, W), rnd.uniform(0, SILL), rnd.random() * TAU, rnd.choice([1, 1, 2])) for _ in range(34)]
+    wires = [3, 9, 15, 19, 25, 31, 37, 41, 47, 53, 58]
+    bulbs = [(x, y, rnd.random()) for x in wires for y in range(3, SILL, 4 + x % 2)]
+    near = [(rnd.uniform(0, W), rnd.uniform(0, SILL), rnd.random() * TAU, rnd.choice([2, 3])) for _ in range(22)]
+    far = [(rnd.uniform(0, W), rnd.uniform(0, SILL), rnd.random() * TAU, 1) for _ in range(40)]
+    cars = [(0.0, (200, 40, 40), 1), (0.35, (40, 80, 200), 1), (0.6, (230, 230, 235), -1), (0.85, (60, 60, 70), -1)]
+
+    def inside(x):
+        return any(a <= x <= b for a, b in PANES)
+
+    def dim(col):                                         # the room is darker at night
+        return tuple(v * (0.72 if evening else 0.5) for v in col) if night else col
+
+    # night: which windows are lit, fireworks
+    lit = {}
+    for key in [(x, y) for x in range(2, 10) for y in range(6, 17, 2)] + [(x, y) for x in range(14, W) for y in range(11, 15, 2)]:
+        r = rnd.random()
+        lit[key] = (255, 186, 90) if r < 0.26 else (255, 222, 150) if r < 0.34 else (110, 160, 255) if r < 0.38 else None
+    blink = {k: rnd.random() for k in lit}
+    bursts = [(0, 32, 7, (255, 90, 200)), (24, 53, 7, (255, 70, 110)), (48, 13, 6, (90, 220, 255)),
+              (72, 40, 6, (140, 255, 140))]
+    sparks = {b[0]: [(i / 28.0 * TAU, (0.5, 1.0)[i % 2]) for i in range(28)] for b in bursts}
+
+    frames = []
+    for f in range(T):
+        ph = f / T
+        c = Canvas()
+        if night:
+            for y in range(SILL):
+                if evening:
+                    col = ramp([(0, (22, 30, 78)), (0.6, (60, 66, 120)), (1, (120, 100, 140))], y / float(SILL - 4))
+                else:
+                    col = ramp([(0, (4, 5, 22)), (1, (24, 22, 58))], y / float(SILL))
+                for x in range(W):
+                    c.set(x, y, col)
+            for start, bx, by, col in ([] if evening else bursts):   # fireworks over the roofs
+                t = (f - start) % T
+                if t < 7:
+                    c.glow(bx, 10 - (10 - by) * t / 7.0, (255, 220, 150), 0.9)
+                    continue
+                age = t - 7
+                if age >= 22:
+                    continue
+                fade = clamp(1.2 * (1 - age / 22.0))
+                for ang, sp in sparks[start]:
+                    for back, k in ((0, 1.0), (2, 0.45)):
+                        a = max(age - back, 0)
+                        rad = 9.0 * sp * (1 - math.exp(-a / 4.5))
+                        c.glow(bx + math.cos(ang) * rad, by + math.sin(ang) * rad * 0.85 + 0.01 * a * a,
+                               col if age > 2 else (255, 255, 255), fade * k)
+            for y in range(4, 17):                        # yellow tower, lit windows
+                for x in range(2, 10):
+                    win = (x % 2 == 1) and (y % 2 == 0) and y > 4
+                    c.set(x, y, ((54, 50, 58) if win else (120, 104, 84)) if evening else (46, 40, 34))
+            for y in range(9, 17):                        # long building
+                for x in range(14, W):
+                    win = (x % 3 != 0) and (y % 2 == 1) and y < 15
+                    c.set(x, y, ((48, 46, 58) if win else (112, 102, 98)) if evening else (40, 36, 36))
+            if evening:
+                for x in range(14, W):
+                    c.set(x, 9, (96, 88, 90))
+            for (x, y), col in lit.items():
+                if evening and not ((x % 2 == 1 and y > 4 and x < 10) or (x >= 14 and x % 3 != 0)):
+                    continue                              # only real window cells light up
+                if col and (x, y) in blink and not (blink[(x, y)] > 0.9 and (f // 16) % 2):
+                    c.set(x, y, col if col[2] < 200 else mix(col, (180, 200, 255), 0.5 + 0.5 * math.sin(f * 1.3 + x)))
+            for x in range(30, 44):                       # the sign glows
+                c.set(x, 15, (230, 230, 90))
+                c.glow(x, 16, (230, 230, 90), 0.25)
+            for y in range(17, SILL):                     # snow and road under street lights
+                for x in range(W):
+                    c.set(x, y, ((176, 182, 210) if evening else (120, 130, 170)) if y not in (18, 19) else ((70, 72, 88) if evening else (34, 36, 48)))
+            for lx in (20, 46):
+                for y in range(12, 17):
+                    c.set(lx, y, (70, 70, 80))
+                c.set(lx, 11, (255, 200, 110))
+                for y in range(12, SILL):
+                    for dx in range(-5, 6):
+                        if abs(dx) <= (y - 11) * 0.6:
+                            c.glow(lx + dx, y, (255, 190, 100), 0.12)
+            for x0, h in ((5, 4), (8, 3), (12, 5), (50, 3), (54, 4)):  # firs with lights
+                for i in range(h):
+                    for dx in range(-(i // 2), i // 2 + 1):
+                        c.set(x0 + dx, 20 - h + i + 1, (14, 34, 28))
+                c.set(x0, 21 - h, (255, 220, 90))
+                c.set(x0 + (1 if (f // 6) % 2 else -1), 19, BULB_COLORS[(x0 + f // 6) % 4])
+            for k0, col, d in cars:                       # cars with head and tail lights
+                k = (ph * 2 + k0) % 1.0
+                x = -4 + k * (W + 8) if d > 0 else W + 4 - k * (W + 8)
+                y = 18 if d > 0 else 19
+                for dx in range(3):
+                    c.set(x + dx, y, tuple(v * 0.4 for v in col))
+                front, back = (x + 3, x - 1) if d > 0 else (x - 1, x + 3)
+                c.set(front, y, (255, 240, 180)); c.glow(front + d, y, (255, 240, 180), 0.5)
+                c.set(back, y, (255, 40, 40))
+            snow = [(fl, 0.75, 1.2) for fl in flakes + far[:14]] if evening else [(fl, 0.6, 1.2) for fl in flakes[:20]]
+            for (x0, y0, p, k), alpha, sway in snow:
+                x = x0 + math.sin(TAU * ph * 2 + p) * sway
+                y = (y0 + k * f * SILL / float(T)) % SILL
+                c.blend(x, y, (230, 234, 255), alpha)
+        else:
+            # outside: overcast sky
+            for y in range(SILL):
+                col = ramp([(0, (176, 182, 192)), (1, (206, 210, 216))], y / float(SILL))
+                for x in range(W):
+                    c.set(x, y, col)
+            for y in range(4, 17):                            # yellow tower on the left
+                for x in range(2, 10):
+                    win = (x % 2 == 1) and (y % 2 == 0) and y > 4
+                    c.set(x, y, (150, 140, 120) if win else (226, 196, 130))
+            for y in range(9, 17):                            # long beige building
+                for x in range(14, W):
+                    win = (x % 3 != 0) and (y % 2 == 1) and y < 15
+                    c.set(x, y, (120, 112, 104) if win else (222, 204, 182))
+            for x in range(14, W):
+                c.set(x, 9, (196, 180, 160))
+            for x in range(30, 44):                           # the yellow-green sign over the entrance
+                c.set(x, 15, (190, 190, 70))
+            for y in range(17, SILL):                         # snow and the road
+                for x in range(W):
+                    c.set(x, y, (236, 240, 246) if y != 18 and y != 19 else (150, 152, 160))
+            for x0, h in ((5, 4), (8, 3), (12, 5), (50, 3), (54, 4)):   # firs
+                for i in range(h):
+                    for dx in range(-(i // 2), i // 2 + 1):
+                        c.set(x0 + dx, 20 - h + i + 1, (40, 80, 60))
+            for k0, col, d in cars:                           # traffic
+                k = (ph * 2 + k0) % 1.0
+                x = -4 + k * (W + 8) if d > 0 else W + 4 - k * (W + 8)
+                y = 18 if d > 0 else 19
+                for dx in range(3):
+                    c.set(x + dx, y, col)
+            for x0, y0, p, k in flakes:                       # snow outside
+                x = x0 + math.sin(TAU * ph * 2 + p) * 1.2
+                y = (y0 + k * f * SILL / float(T)) % SILL
+                c.blend(x, y, (255, 255, 255), 0.85)
+        # window frames
+        for y in range(SILL):
+            for x in range(W):
+                if not inside(x) or y < 2:
+                    c.set(x, y, FRAME)
+        for a, b in PANES:
+            for y in range(2, SILL):
+                c.set(a, y, mix(c.get(a, y), FRAME_HI, 0.5))
+        # curtain lights
+        for x in wires:
+            for y in range(1, SILL):
+                c.blend(x, y, (220, 220, 220), 0.1 if night else 0.25)
+        for x in range(W):
+            c.blend(x, 1, (220, 220, 220), 0.3)
+        for n, (x, y, p) in enumerate(bulbs):
+            if night and not evening and n % 2:
+                continue                                  # fewer bulbs so the fireworks show
+            tw = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(TAU * (ph * 3 + p)))
+            c.set(x, y, mix((90, 70, 30), (255, 210, 110), tw * (0.7 if (night and not evening) else 1)))
+        # desk
+        for x in range(W):
+            c.set(x, SILL + 1, dim((206, 162, 108)))
+            c.set(x, SILL + 2, dim((178, 134, 84)))
+            c.set(x, SILL + 3, dim((150, 110, 66)))
+            c.set(x, SILL, (12, 12, 16))
+        for y in range(SILL + 4, H):
+            for x in range(W):
+                c.set(x, y, dim((22, 22, 28)))
+        for x in range(W):                                # fairy lights along the sill
+            if x % 4 == (f // 8) % 4:
+                c.set(x, SILL, (255, 200, 90))
+            elif x % 4 == 2:
+                c.set(x, SILL, (120, 90, 40))
+        # star lamp
+        SX, SY = 13, 10
+        glow = 0.85 + 0.15 * math.sin(TAU * ph * 2)
+        for y in range(SY + 1, SILL + 1):                 # white stand
+            c.set(SX, y, dim((226, 226, 230)))
+        for x in range(SX - 3, SX + 4):
+            c.set(x, SILL, dim((236, 236, 240)))
+        star = []                                         # 9-point paper star, outer 9.4, inner 4.3
+        for k in range(18):
+            a = -math.pi / 2 + k * math.pi / 9
+            rr = 9.4 if k % 2 == 0 else 4.3
+            star.append((SX + 0.5 + math.cos(a) * rr, SY + 0.5 + math.sin(a) * rr))
+
+        def in_star(px, py):
+            hit = False
+            for (x1, y1), (x2, y2) in zip(star, star[1:] + star[:1]):
+                if (y1 > py) != (y2 > py) and px < x1 + (py - y1) * (x2 - x1) / (y2 - y1):
+                    hit = not hit
+            return hit
+
+        for y in range(0, 21):
+            for x in range(2, 25):
+                cover = sum(in_star(x + (i + 0.5) / 3, y + (j + 0.5) / 3) for i in range(3) for j in range(3)) / 9.0
+                if cover < 0.4:
+                    continue
+                dx, dy = x + 0.5 - SX - 0.5, y + 0.5 - SY - 0.5
+                r = math.hypot(dx, dy)
+                a = math.atan2(dy, dx) + math.pi / 2
+                spike = 1 - abs(((a / TAU * 9) % 1.0) - 0.5) * 2
+                base = (150, 22, 34) if spike < 0.8 else (184, 36, 44)
+                if 2.5 < r < 7 and 0.35 < spike < 0.8 and round(r) % 2 == 1:
+                    base = mix(base, (255, 120, 50), glow * 0.9)     # cut-out pattern lit from inside
+                if r < 1.6:
+                    base = mix((255, 170, 80), (255, 230, 150), glow)
+                c.set(x, y, mix(c.get(x, y), base, clamp((cover - 0.4) / 0.4)))
+        # mug
+        for y in range(SILL - 3, SILL + 1):
+            for x in (3, 4, 5):
+                c.set(x, y, dim((60, 44, 40)) if y > SILL - 2 else dim((110, 90, 84)))
+        for k in range(2):
+            life = (ph * 3 + k / 2.0) % 1.0
+            c.blend(4 + math.sin(life * 6 + k), SILL - 4 - life * 5, (230, 230, 236), 0.35 * (1 - life))
+        # monitor
+        MX0, MX1, MY0, MY1 = 40, 61, 9, 19
+        for y in range(MY0, MY1 + 1):
+            for x in range(MX0, MX1 + 1):
+                edge = x in (MX0, MX1) or y in (MY0, MY1)
+                c.set(x, y, (14, 14, 18) if edge else ((196, 200, 210) if night else (236, 238, 242)))
+        for y in range(MY0 + 2, MY0 + 5):                 # the Tidbyt picture in the chat
+            for x in range(MX0 + 7, MX0 + 14):
+                c.set(x, y, (40, 40, 70) if y > MY0 + 2 else (0, 94, 173) if x < MX0 + 11 else (226, 4, 13))
+        c.set(MX0 + 8, MY0 + 4, (236, 238, 244)); c.set(MX0 + 9, MY0 + 4, (236, 238, 244)); c.set(MX0 + 10, MY0 + 4, (255, 140, 30))
+        lines = min(int(f / 16), 5)
+        for li in range(lines):
+            ln = 6 + (li * 5) % 7
+            for x in range(MX0 + 5, MX0 + 5 + ln):
+                c.set(x, MY0 + 6 + li % 3, (150, 154, 166) if li < 3 else (90, 130, 230))
+        for x in range(MX0 + 2, MX0 + 4):
+            for y in range(MY0 + 1, MY1):
+                c.set(x, y, (214, 216, 222))
+        c.set(51, MY1 + 1, dim((30, 30, 36))); c.set(52, MY1 + 1, dim((30, 30, 36)))
+        for x in range(47, 57):
+            c.set(x, SILL, dim((30, 30, 36)))
+        # laptop
+        for y in range(14, 20):
+            for x in range(27, 37):
+                edge = x in (27, 36) or y == 14
+                c.set(x, y, dim((60, 62, 70)) if edge else dim((200, 204, 212)))
+        for x in range(29, 35):
+            c.set(x, 16, (110, 114, 126))
+        c.set(30, 15, (90, 160, 230)); c.set(31, 15, (230, 140, 120))
+        for x in range(25, 39):
+            c.set(x, 20, dim((70, 72, 80))); c.set(x, SILL, dim((50, 52, 60)))
+        # me, from behind
+        bob = 1 if (f // 24) % 2 == 0 else 0
+        HAIR, TOP, TOP_HI = dim((40, 30, 26)), dim((54, 58, 70)), dim((78, 84, 100))
+        hx, hy = 41, 14 + bob
+        for y in range(hy, hy + 5):
+            for x in range(hx - 3, hx + 3):
+                if math.hypot(x - hx + 0.5, y - hy - 2) <= 2.9:
+                    c.set(x, y, HAIR)
+        c.set(hx - 4, hy + 3, dim((210, 170, 140))); c.set(hx + 3, hy + 3, dim((210, 170, 140)))    # ears
+        c.set(hx - 1, hy + 5, dim((210, 170, 140))); c.set(hx, hy + 5, dim((210, 170, 140)))       # neck
+        for y in range(hy + 6, H):
+            half = min(3 + (y - hy - 6) * 2, 7)
+            for x in range(hx - half, hx + half):
+                c.set(x, y, TOP_HI if x == hx - half else TOP)
+        for y in range(24, H):                            # white chair back
+            c.set(hx + 9, y, dim((226, 226, 230))); c.set(hx + 10, y, dim((190, 190, 196)))
+        frames.append(c.image())
+    return frames
+
+
 SCENES = {
     "fire": fire, "snow": snow, "aquarium": aquarium, "sunset": sunset, "aurora": aurora,
     "fireworks": fireworks, "rain": rain, "cat": cat, "drive": drive, "space": space,
     "pump": pump, "truck": truck, "network": network, "desk": desk, "minsk": minsk,
+    "balcony": balcony, "balcony_night": lambda: balcony(True), "balcony_evening": lambda: balcony("evening"),
 }
 
 

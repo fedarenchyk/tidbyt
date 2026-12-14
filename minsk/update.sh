@@ -64,7 +64,7 @@ echo "rates: ${RATES[*]:0:6}"
 RATES_OUT="$DIR/rates.webp"
 "$PIXLET" render "$ROOT/rates/rates.star" ${RATES[@]+"${RATES[@]}"} -o "$RATES_OUT" || exit 1
 # animations made by fun/make_fun.py: folder and file name, then the installation id
-FUN=(snow:snow desk:desk truck:elandtruck)
+FUN=(snow:snow desk:desk truck:elandtruck balcony_evening:balcony)
 for item in "${FUN[@]}"; do
   name="${item%%:*}"
   "$PIXLET" render "$ROOT/$name/$name.star" -o "$DIR/$name.webp" || exit 1
