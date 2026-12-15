@@ -56,6 +56,13 @@ TABLETS_OUT="$DIR/tablets.webp"
 "$PIXLET" render "$ROOT/tablets/tablets.star" url="${STATUS_URL:-}" key="${STATUS_READ_KEY:-}" -o "$TABLETS_OUT" || exit 1
 CAR_OUT="$DIR/car.webp"
 "$PIXLET" render "$ROOT/car/car.star" url="${STATUS_URL:-}" key="${STATUS_READ_KEY:-}" -o "$CAR_OUT" || exit 1
+# car location: the map window is cut here, so the coordinates are never printed or stored
+CARMAP_OUT="$DIR/carmap.webp"
+MAPARG=""
+if [[ -n "${STATUS_URL:-}" && -n "${STATUS_READ_KEY:-}" ]]; then
+  MAPARG=$(curl -s -m 20 -H "Authorization: Bearer $STATUS_READ_KEY" "$STATUS_URL/car" | python3 "$ROOT/carmap/crop.py" 2>/dev/null)
+fi
+"$PIXLET" render "$ROOT/carmap/carmap.star" ${MAPARG:+"$MAPARG"} -o "$CARMAP_OUT" || exit 1
 ELAND_OUT="$DIR/eland.webp"
 "$PIXLET" render "$ROOT/eland/eland.star" -o "$ELAND_OUT" || exit 1
 RATES=()
@@ -80,6 +87,7 @@ if [[ "${1:-}" != "--no-push" ]]; then
   "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id grandfartablets --background "$TIDBYT_DEVICE_ID" "$TABLETS_OUT" || exit 1
   "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id eland --background "$TIDBYT_DEVICE_ID" "$ELAND_OUT" || exit 1
   "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id bmw --background "$TIDBYT_DEVICE_ID" "$CAR_OUT" || exit 1
+  "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id bmwmap --background "$TIDBYT_DEVICE_ID" "$CARMAP_OUT" || exit 1
   "$PIXLET" push --api-token "$TIDBYT_API_TOKEN" --installation-id rates --background "$TIDBYT_DEVICE_ID" "$RATES_OUT" || exit 1
   for id in ${RETIRED[@]+"${RETIRED[@]}"}; do
     "$PIXLET" list --api-token "$TIDBYT_API_TOKEN" "$TIDBYT_DEVICE_ID" 2>/dev/null | grep -qw "$id" \

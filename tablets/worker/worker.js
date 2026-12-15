@@ -5,7 +5,8 @@
 //
 // It also keeps the BMW 840i status for the Tidbyt (BMW CarData API, 50 calls a day):
 // cron "7 3-21 * * *" (hourly, Minsk 06:07-00:07, none at night)   refresh the BMW token, read the car, store it in KV car:data
-// GET  /car            Authorization: Bearer <read key>  -> {data: {fuel, liters, range, odo, lock, at}, fetched, error}
+// GET  /car            Authorization: Bearer <read key>  -> {data: {fuel, liters, range, odo, lock, lat, lon, at}, fetched, error}
+// POST /car/refresh     Authorization: Bearer <write key>  -> read the car now (one of the 50 daily calls)
 // POST /car/bootstrap  Authorization: Bearer <write key> {refresh_token}  -> first sign-in, then one read
 
 const EVENTS = ['wake', 'sleep', 'start'];
@@ -62,6 +63,10 @@ export default {
       const result = await updateCar(env);
       return Response.json(result);
     }
+    if (req.method === 'POST' && url.pathname === '/car/refresh') {
+      if (!(await keyMatches(token, env.WRITE_KEY_SHA256))) return text('forbidden', 403);
+      return Response.json(await updateCar(env));
+    }
     return text('not found', 404);
   },
 
@@ -72,7 +77,32 @@ export default {
 
 const BMW_CLIENT_ID = 'e678d701-52fb-47f1-bc1f-4d7568cf084a';
 const BMW_VIN = 'WBAGV41070CJ81647';
-const BMW_CONTAINER = 'Z00F093U051LN';
+const BMW_KEYS = {
+  fuel: 'vehicle.drivetrain.fuelSystem.level',
+  liters: 'vehicle.drivetrain.fuelSystem.remainingFuel',
+  range: 'vehicle.drivetrain.lastRemainingRange',
+  odo: 'vehicle.vehicle.travelledDistance',
+  lock: 'vehicle.cabin.door.lock.status',
+  lat: 'vehicle.cabin.infotainment.navigation.currentLocation.latitude',
+  lon: 'vehicle.cabin.infotainment.navigation.currentLocation.longitude',
+};
+const CARDATA = 'https://api-cardata.bmwgroup.com';
+
+// The container lists the keys we read; a new one is made when BMW_KEYS changes (BMW allows 10 per user).
+async function bmwContainer(env, access) {
+  const want = Object.values(BMW_KEYS).sort().join(',');
+  const have = await env.STATUS.get('car:container', 'json');
+  if (have && have.keys === want) return have.id;
+  const res = await fetch(`${CARDATA}/customers/containers`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${access}`, 'x-version': 'v1', Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'tidbyt', purpose: 'Tidbyt display', technicalDescriptors: Object.values(BMW_KEYS) }),
+  });
+  const c = await res.json().catch(() => ({}));
+  if (!res.ok || !c.containerId) throw new Error(`container create failed: ${res.status} ${JSON.stringify(c).slice(0, 200)}`);
+  await env.STATUS.put('car:container', JSON.stringify({ id: c.containerId, keys: want }));
+  return c.containerId;
+}
 
 async function bmwToken(env) {
   const tok = await env.STATUS.get('car:tokens', 'json');
@@ -97,7 +127,8 @@ async function updateCar(env) {
   const now = Date.now();
   try {
     const access = await bmwToken(env);
-    const res = await fetch(`https://api-cardata.bmwgroup.com/customers/vehicles/${BMW_VIN}/telematicData?containerId=${BMW_CONTAINER}`, {
+    const container = await bmwContainer(env, access);
+    const res = await fetch(`${CARDATA}/customers/vehicles/${BMW_VIN}/telematicData?containerId=${container}`, {
       headers: { Authorization: `Bearer ${access}`, 'x-version': 'v1', Accept: 'application/json' },
     });
     if (!res.ok) throw new Error(`CarData ${res.status} ${(await res.text()).slice(0, 200)}`);
@@ -105,12 +136,14 @@ async function updateCar(env) {
     const val = (k) => (t[k] ? t[k].value : null);
     const num = (k) => (val(k) == null ? null : Number(val(k)));
     const data = {
-      fuel: num('vehicle.drivetrain.fuelSystem.level'),
-      liters: num('vehicle.drivetrain.fuelSystem.remainingFuel'),
-      range: num('vehicle.drivetrain.lastRemainingRange'),
-      odo: num('vehicle.vehicle.travelledDistance'),
-      lock: val('vehicle.cabin.door.lock.status'),
-      at: (t['vehicle.vehicle.travelledDistance'] || t['vehicle.drivetrain.fuelSystem.level'] || {}).timestamp || null,
+      fuel: num(BMW_KEYS.fuel),
+      liters: num(BMW_KEYS.liters),
+      range: num(BMW_KEYS.range),
+      odo: num(BMW_KEYS.odo),
+      lock: val(BMW_KEYS.lock),
+      lat: num(BMW_KEYS.lat),
+      lon: num(BMW_KEYS.lon),
+      at: (t[BMW_KEYS.odo] || t[BMW_KEYS.fuel] || {}).timestamp || null,
     };
     if (data.fuel != null) await env.STATUS.put('car:data', JSON.stringify(data));
     await env.STATUS.put('car:meta', JSON.stringify({ fetched: now, error: null }));

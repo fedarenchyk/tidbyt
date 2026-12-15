@@ -24,6 +24,9 @@ jobs:
           curl -sSL https://github.com/tidbyt/pixlet/releases/download/v0.34.0/pixlet_0.34.0_linux_amd64.tar.gz | tar xz -C "$HOME/bin" pixlet
           echo "$HOME/bin" >> "$GITHUB_PATH"
 
+      - name: Install Pillow (car map)
+        run: python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
+
       - name: Weather cache key (one per hour)
         id: hour
         run: echo "key=weather-$(date -u +%Y%m%d%H)" >> "$GITHUB_OUTPUT"
