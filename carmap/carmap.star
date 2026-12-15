@@ -1,10 +1,11 @@
-# Where the BMW is parked: a close-up map of Minsk (about 700 m across) centred on the car.
+# Where the BMW is parked: a close-up map around the car (Minsk about 700 m across, elsewhere about 6 km),
+# with the street or the nearest place written underneath.
 # update.sh cuts the map window out of carmap/minsk.png with carmap/crop.py and passes map=<base64 png>,
 # or far=<km> when the car is outside Minsk. Map data (c) OpenStreetMap contributors.
 load("encoding/base64.star", "base64")
 load("render.star", "render")
 
-CX, CY = 32, 16
+CX, CY = 32, 11
 RING = ["#ffb03d", "#e0801f", "#a85614", "#5c2f0c"]
 
 def px(x, y, c, w = 1, h = 1):
@@ -28,6 +29,13 @@ def main(config):
             render.Text(("за городом, %s км" % far) if far else "нет данных", font = "tb-8", color = "#ffb03d" if far else "#666"),
         ])))
     base = render.Image(src = base64.decode(m))
+    label = config.get("label", "")
+    # the address is written straight on the map, with a thin dark outline so it reads over streets
+    band = []
+    for dx, dy, col in ((-1, 0, "#05070c"), (1, 0, "#05070c"), (0, -1, "#05070c"), (0, 1, "#05070c"), (0, 0, "#f2f4f8")):
+        band.append(render.Padding(pad = (1 + dx, 24 + dy, 0, 0), child = render.Marquee(
+            width = 62, align = "center", offset_start = 0, offset_end = 0,
+            child = render.Text(label, font = "tb-8", color = col))))
     frames = []
     for f in range(16):
         kids = [base]
@@ -39,4 +47,4 @@ def main(config):
         kids.append(px(CX, CY - 1, "#ff9a3d", 1, 3))
         kids.append(px(CX, CY, "#ffffff"))
         frames.append(render.Stack(children = kids))
-    return render.Root(delay = 90, child = render.Animation(children = frames))
+    return render.Root(delay = 90, child = render.Stack(children = [render.Animation(children = frames)] + band))

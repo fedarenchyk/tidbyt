@@ -2,7 +2,8 @@
 """Renders one big pixel map of Minsk (about 11 m per pixel) from OpenStreetMap exports (Overpass JSON).
 The screen later cuts a 64x32 window around the car out of it, so the car's position never leaves the machine
 that renders the screen. Map data (c) OpenStreetMap contributors, ODbL.
-Usage: make_city.py <out.png> <osm.json>...
+Usage: make_city.py <out.png> [--country belarus.min.json] <osm.json>...
+With --country, lakes and forests that are mapped as multipolygons (Minsk Sea, Chizhovka...) come from the country export.
 """
 import json
 import math
@@ -39,8 +40,27 @@ def xy(p):
 def main():
     img = Image.new("RGB", (W * SS, H * SS), BG)
     d = ImageDraw.Draw(img)
+    args = sys.argv[2:]
+    country = None
+    if args and args[0] == "--country":
+        country, args = args[1], args[2:]
+    if country:
+        bkx = 111320 * math.cos(math.radians(53.7)) / 100.0
+        bky = 110574 / 100.0
+        data = json.load(open(country))
+        for cls, col in (("forest", GREEN), ("water", WATER)):
+            for flat in data.get(cls, []):
+                pts = []
+                for i in range(0, len(flat), 2):
+                    lon = 23.0 + flat[i] / bkx
+                    lat = 56.3 - flat[i + 1] / bky
+                    pts.append(xy({"lat": lat, "lon": lon}))
+                xs = [p[0] for p in pts]
+                ys = [p[1] for p in pts]
+                if len(pts) > 2 and max(xs) > 0 and min(xs) < W * SS and max(ys) > 0 and min(ys) < H * SS:
+                    d.polygon(pts, fill=col)
     ways = []
-    for path in sys.argv[2:]:
+    for path in args:
         ways += [e for e in json.load(open(path))["elements"] if e.get("type") == "way" and e.get("geometry")]
     print(len(ways), "ways,", W, "x", H, "px")
 

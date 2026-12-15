@@ -58,12 +58,12 @@ CAR_OUT="$DIR/car.webp"
 "$PIXLET" render "$ROOT/car/car.star" url="${STATUS_URL:-}" key="${STATUS_READ_KEY:-}" -o "$CAR_OUT" || exit 1
 # car location: the map window is cut here, so the coordinates are never printed or stored
 CARMAP_OUT="$DIR/carmap.webp"
-MAPARG=""
+MAPARGS=()
 if [[ -n "${STATUS_URL:-}" && -n "${STATUS_READ_KEY:-}" ]]; then
-  MAPARG=$(curl -s -m 20 -H "Authorization: Bearer $STATUS_READ_KEY" "$STATUS_URL/car" | python3 "$ROOT/carmap/crop.py" 2>/dev/null)
+  while IFS= read -r line; do MAPARGS+=("$line"); done < <(curl -s -m 20 -H "Authorization: Bearer $STATUS_READ_KEY" "$STATUS_URL/car" | python3 "$ROOT/carmap/crop.py" 2>/dev/null)
 fi
-echo "carmap: ${MAPARG%%=*}"
-"$PIXLET" render "$ROOT/carmap/carmap.star" ${MAPARG:+"$MAPARG"} -o "$CARMAP_OUT" || exit 1
+echo "carmap: $(printf '%s ' "${MAPARGS[@]+"${MAPARGS[@]}"}" | grep -oE 'zoom=[a-z]+|far=[0-9]+' | tr '\n' ' ')"
+"$PIXLET" render "$ROOT/carmap/carmap.star" ${MAPARGS[@]+"${MAPARGS[@]}"} -o "$CARMAP_OUT" || exit 1
 ELAND_OUT="$DIR/eland.webp"
 "$PIXLET" render "$ROOT/eland/eland.star" -o "$ELAND_OUT" || exit 1
 RATES=()

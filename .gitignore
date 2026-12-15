@@ -6,3 +6,4 @@ minsk/weather.json*
 rates/cache.json
 .bmw/
 !carmap/minsk.png
+!carmap/belarus.png
