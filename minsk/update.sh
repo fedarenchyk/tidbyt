@@ -62,6 +62,7 @@ MAPARG=""
 if [[ -n "${STATUS_URL:-}" && -n "${STATUS_READ_KEY:-}" ]]; then
   MAPARG=$(curl -s -m 20 -H "Authorization: Bearer $STATUS_READ_KEY" "$STATUS_URL/car" | python3 "$ROOT/carmap/crop.py" 2>/dev/null)
 fi
+echo "carmap: ${MAPARG%%=*}"
 "$PIXLET" render "$ROOT/carmap/carmap.star" ${MAPARG:+"$MAPARG"} -o "$CARMAP_OUT" || exit 1
 ELAND_OUT="$DIR/eland.webp"
 "$PIXLET" render "$ROOT/eland/eland.star" -o "$ELAND_OUT" || exit 1
